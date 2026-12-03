@@ -14,7 +14,7 @@ catalog:
   openfig-core: 0.4.1
   playwright: 1.65.1
   typescript: ^7.0.2
-  vite: npm:@voidzero-dev/vite-plus-core@8.3.8000
+  vite: npm:@voidzero-dev/vite-plus-core@8.3.8001
   vite-plus: 1.8.0
 overrides:
   vite@*: "catalog:"
