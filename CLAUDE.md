@@ -1,7 +1,7 @@
 # Claude Code — baxyz `folioscope`
 
 Full canonical rules (commit format, restrictions, license) live in the workspace's
-[AGENTS.md](https://github.com/baxyz/.dev/blob/main/AGENTS.md); project-specific deltas — scopes,
+[AGENTS.md](https://github.com/baxyz/kyber/blob/main/AGENTS.md); project-specific deltas — scopes,
 commands, the helpers4-first rule, SPDX headers — are in [AGENTS.md](AGENTS.md) at this repo's root.
 
 What works and what is left lives in `apps/site/data/features.ts`, published as the site's
