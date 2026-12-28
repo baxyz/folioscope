@@ -9,13 +9,13 @@ catalog:
   "@sketch-hq/sketch-file-format-ts": 6.5.0
   "@types/node": ^26
   axe-core: 4.14.1
-  fflate: 0.8.3
+  fflate: 0.8.4
   helpers4: 3.1.12
   openfig-core: 0.4.1
-  playwright: 1.65.2
-  typescript: ^7.0.2
+  playwright: 1.66.1
+  typescript: ^7.1.2
   vite: npm:@voidzero-dev/vite-plus-core@8.4.0
-  vite-plus: 1.9.0
+  vite-plus: 1.12.0
 overrides:
   vite@*: "catalog:"
 peerDependencyRules:

@@ -25,7 +25,7 @@ ravif = { version = "0.13", default-features = false }
 # `/regex/flags` font rules: small, pure Rust, builds for WebAssembly.
 regex-lite = "0.1"
 # Glyphs come as outlines in the files, so resvg needs no text shaping or system fonts.
-resvg = { version = "0.50", default-features = false, features = ["raster-images"] }
+resvg = { version = "0.51", default-features = false, features = ["raster-images"] }
 ruzstd = "0.9"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
