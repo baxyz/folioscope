@@ -103,6 +103,8 @@ const CACHE_VERSION = "7";
 
 const FONT_FILE = /\.(ttf|otf|ttc|woff2?)$/i;
 
+const DESIGN_FILE = /\.(fig|sketch|xd|penpot)$/i;
+
 /**
  * Bakes design files into `.folio` folders while the site builds, and serves them in dev
  * (docs/architecture.md: the bake runs as WebAssembly, so no Rust is needed).
@@ -227,22 +229,59 @@ export function folioscope(options: FolioscopeOptions = {}): Plugin {
       }
     },
 
+    // `vite build --watch`: a design file that changed is baked again by the next `buildStart`.
+    // In dev, the server's own watcher does it, below.
+    watchChange(id) {
+      if (config.command === "build") baked.delete(resolve(id));
+    },
+
     configureServer(server) {
-      const watched = designs();
-      server.watcher.add([...watched.values()]);
-      server.watcher.on("change", (path) => {
+      // Looking for the design files walks the whole root: done once, then again only when a
+      // design file comes or goes.
+      let found: Map<string, string> | undefined;
+      const current = () => {
+        if (!found) {
+          found = designs();
+          // The files the globs reach outside the root are not watched by Vite itself.
+          server.watcher.add([...found.values()]);
+        }
+        return found;
+      };
+      current();
+      // An editor may save a file by replacing it: an "unlink" and an "add", not a "change".
+      const changed = (path: string) => {
+        if (DESIGN_FILE.test(path)) found = undefined;
         if (baked.delete(resolve(path))) server.ws.send({ type: "full-reload" });
-      });
+      };
+      for (const event of ["add", "change", "unlink"] as const) server.watcher.on(event, changed);
+      // Where a build puts the prototypes: under Vite's `base` when the site is not served from
+      // the root of its domain. This middleware runs before the one of Vite that takes `base`
+      // off the address.
+      const prefix = `${config.base.startsWith("/") ? config.base : "/"}${base}/`;
       server.middlewares.use((req, res, next) => {
-        const match = /^\/([^?#]+?)\.folio\/([^?#]+)/.exec(decodeURIComponent(req.url ?? ""));
-        const prefix = `${base}/`;
-        if (!match || !match[1]!.startsWith(prefix)) return next();
+        let url: string;
+        try {
+          url = decodeURIComponent(req.url ?? "");
+        } catch {
+          // Not an address this plugin serves; Vite answers it.
+          return next();
+        }
+        const match = url.startsWith(prefix)
+          ? /^([^?#]+?)\.folio\/([^?#]+)/.exec(url.slice(prefix.length))
+          : null;
+        if (!match) return next();
         // Under the prototypes' folder, a miss is a 404, not Vite's index.html fallback.
         const notFound = () => {
           res.statusCode = 404;
           res.end();
         };
-        const path = designs().get(match[1]!.slice(prefix.length));
+        let path = current().get(match[1]!);
+        if (!path) {
+          // Looked for once more before a 404: a design file outside the root is only watched
+          // once it has been found, so nothing told of one that was added there.
+          found = undefined;
+          path = current().get(match[1]!);
+        }
         if (!path) return notFound();
         bake(path).then(
           (folio) => {

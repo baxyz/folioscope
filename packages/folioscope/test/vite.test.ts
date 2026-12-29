@@ -9,6 +9,8 @@ import { build, createLogger, createServer } from "vite";
 import { folioscope, type FolioscopeOptions } from "../src/vite/index.ts";
 
 const fixture = fileURLToPath(new URL("../../../fixtures/figma/navigation.fig", import.meta.url));
+/** Another design file, with other screens. */
+const other = fileURLToPath(new URL("../../../fixtures/figma/overlay.fig", import.meta.url));
 const wasmBuilt = existsSync(
   fileURLToPath(new URL("../wasm/folioscope_wasm_bg.wasm", import.meta.url)),
 );
@@ -84,6 +86,91 @@ describe.skipIf(!wasmBuilt)("folioscope/vite", () => {
       await server.close();
     }
   });
+
+  test("serves baked files in dev under the site's base", async () => {
+    const root = site();
+    const server = await createServer({
+      root,
+      base: "/docs/",
+      logLevel: "silent",
+      server: { port: 0, host: "127.0.0.1" },
+      plugins: [folioscope({ include: "designs/*.fig" })],
+    });
+    await server.listen();
+    try {
+      const url = server.resolvedUrls!.local[0]!;
+      expect(url.endsWith("/docs/")).toBe(true);
+      // Where a build puts it: dist/folio/, served under the base.
+      const response = await fetch(`${url}folio/app.folio/index.json`);
+      expect(response.headers.get("content-type")).toBe("application/json");
+      expect((await response.json()).folio).toBe(1);
+      expect((await fetch(`${url}folio/missing.folio/index.json`)).status).toBe(404);
+      // An address that is not one leaves the answer to Vite, without failing.
+      expect((await fetch(`${url}folio/%E0%A4%A.folio/index.json`)).status).not.toBe(500);
+    } finally {
+      await server.close();
+    }
+  });
+
+  test("serves a design file added while the dev server runs", async () => {
+    const root = site();
+    const server = await createServer({
+      root,
+      logLevel: "silent",
+      server: { port: 0, host: "127.0.0.1" },
+      plugins: [folioscope({ include: "designs/*.fig" })],
+    });
+    await server.listen();
+    try {
+      const url = server.resolvedUrls!.local[0]!;
+      expect((await fetch(`${url}folio/later.folio/index.json`)).status).toBe(404);
+      const later = join(root, "designs/later.fig");
+      cpSync(fixture, later);
+      // Told to the watcher here, not left to the file system: how long a watcher takes to
+      // notice a new file varies from a machine to another.
+      server.watcher.emit("add", later);
+      expect((await fetch(`${url}folio/later.folio/index.json`)).status).toBe(200);
+    } finally {
+      await server.close();
+    }
+  });
+
+  test("bakes a design file again when it changes during a watched build", async () => {
+    const root = site();
+    const watcher = (await build({
+      root,
+      logLevel: "silent",
+      build: { watch: {} },
+      plugins: [folioscope({ include: "designs/*.fig" })],
+    })) as unknown as { close(): Promise<void> };
+    /** The names of the screens in the build's output; none while a build is writing it. */
+    const names = (): string[] => {
+      try {
+        const index = JSON.parse(
+          readFileSync(join(root, "dist/folio/app.folio/index.json"), "utf8"),
+        ) as { pages: { frames: { name: string }[] }[] };
+        return index.pages[0]!.frames.map((f) => f.name);
+      } catch {
+        return [];
+      }
+    };
+    try {
+      await expect.poll(names, { timeout: 10_000 }).toEqual(["Home", "Details"]);
+      // Saved again until the build has it: a watcher takes a moment to watch a file, and a
+      // change made before that is not seen.
+      await expect
+        .poll(
+          () => {
+            cpSync(other, join(root, "designs/app.fig"));
+            return names();
+          },
+          { timeout: 10_000, interval: 250 },
+        )
+        .toEqual(["Home", "Menu", "Menu, more"]);
+    } finally {
+      await watcher.close();
+    }
+  }, 30_000);
 
   test("reads the fonts given, and bakes with them", async () => {
     const root = site();
