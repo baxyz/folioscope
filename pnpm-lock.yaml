@@ -54,6 +54,9 @@ importers:
         specifier: workspace:*
         version: link:../../packages/folioscope
     devDependencies:
+      fflate:
+        specifier: 'catalog:'
+        version: 0.8.4
       playwright:
         specifier: 'catalog:'
         version: 1.66.1

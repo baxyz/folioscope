@@ -2,40 +2,8 @@
 // The demos page, on the built site (`vitepress build` first), in Chromium: every demo of the
 // gallery loads its prototype, the address keeps the one picked, and the clickable areas can be
 // shown.
-import { readFileSync } from "node:fs";
-import { createServer } from "node:http";
-import { extname, join, normalize } from "node:path";
-import { fileURLToPath } from "node:url";
 import { chromium } from "playwright";
-
-const dist = fileURLToPath(new URL("../.vitepress/dist/", import.meta.url));
-const TYPES: Record<string, string> = {
-  ".html": "text/html",
-  ".js": "text/javascript",
-  ".css": "text/css",
-  ".json": "application/json",
-  ".svg": "image/svg+xml",
-  ".png": "image/png",
-  ".webp": "image/webp",
-  ".avif": "image/avif",
-  ".woff2": "font/woff2",
-};
-const server = createServer((req, res) => {
-  const path = normalize(decodeURIComponent(new URL(req.url!, "http://x").pathname));
-  for (const file of [path, `${path}.html`, join(path, "index.html")]) {
-    try {
-      const body = readFileSync(join(dist, file));
-      res.writeHead(200, { "content-type": TYPES[extname(file)] ?? "application/octet-stream" });
-      res.end(body);
-      return;
-    } catch {
-      // The next candidate.
-    }
-  }
-  res.writeHead(404).end();
-});
-await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
-const origin = `http://127.0.0.1:${(server.address() as { port: number }).port}`;
+import { origin, server } from "./serve.ts";
 
 const browser = await chromium.launch();
 const page = await browser.newPage();
