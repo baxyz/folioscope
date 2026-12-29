@@ -301,11 +301,18 @@ export class FolioscopePlayer extends BaseElement {
     globalThis.addEventListener("pointercancel", this.releasePress);
     this.resize = new ResizeObserver(() => this.fitStage());
     this.resize.observe(this.viewport);
-    if (!this.index) void this.load();
+    // A shared font set is not watched while the element is out of the page (see below).
+    this.unwatchFonts ??= this.fontSet?.watch(() => this.fontsChanged());
+    // Nothing to do when `src` is already loaded or loading; a `src` set while the element was
+    // out of the page is loaded now.
+    void this.load();
   }
 
   disconnectedCallback(): void {
     this.fontObserver?.disconnect();
+    // A font set outlives the players that use it: left watched, it would keep this one alive.
+    this.unwatchFonts?.();
+    this.unwatchFonts = undefined;
     globalThis.removeEventListener("pointerup", this.releasePress);
     globalThis.removeEventListener("pointercancel", this.releasePress);
     this.resize?.disconnect();
@@ -457,7 +464,7 @@ export class FolioscopePlayer extends BaseElement {
     }
     this.unwatchFonts?.();
     this.fontSet = set;
-    this.unwatchFonts = set?.watch(() => this.fontsChanged());
+    this.unwatchFonts = this.isConnected ? set?.watch(() => this.fontsChanged()) : undefined;
     this.fontsChanged();
   }
 
