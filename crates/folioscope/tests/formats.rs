@@ -33,6 +33,7 @@ fn detects_formats_by_content() {
         detect(&read("sketch/navigation.sketch")),
         Some(Format::Sketch)
     );
+    assert_eq!(detect(&read("xd/navigation.xd")), Some(Format::Xd));
     assert_eq!(
         detect(&read("penpot/navigation.penpot")),
         Some(Format::Penpot)
