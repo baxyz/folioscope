@@ -14,5 +14,10 @@ export default defineConfig({
     exports: true,
     // Published minified: the CDN serves dist/index.mjs as is, and the 15 KB budget counts it.
     minify: true,
+    // The AGPL asks whoever serves these files to say what they are and where the source is: they
+    // say it themselves. `/*!` survives the minifiers of the apps that bundle them.
+    banner: {
+      js: "/*! Folioscope | AGPL-3.0-or-later | source: https://github.com/baxyz/folioscope */",
+    },
   },
 });
