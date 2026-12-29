@@ -19,6 +19,10 @@
       >
       <span v-else>{{ name }}: {{ stage }}</span>
     </label>
+    <p class="sample">
+      No file at hand?
+      <button type="button" @click="sample">Play an example <code>.fig</code></button>
+    </p>
     <label class="fonts">
       Fonts for its text (optional):
       <input type="file" accept=".ttf,.otf,.ttc,.woff,.woff2" multiple @change="fonts" />
@@ -26,13 +30,21 @@
     <p v-if="missing.length" class="missing">
       Missing fonts: {{ missing.join(", ") }}. Give them above; the file is baked again.
     </p>
+    <p v-if="still" class="still">
+      This file has no prototype: no flow starts anywhere, so its first screen shows and nothing is
+      clickable. <a href="/guide/design-files">What makes a flow, by design tool</a>.
+    </p>
     <p v-if="error" class="error">{{ error }}</p>
-    <folioscope-player v-if="src" ref="player" :src="src" controls></folioscope-player>
+    <folioscope-player v-if="src" ref="player" :src="src" controls>
+      <folioscope-font v-if="exampleFont" :src="exampleFont"></folioscope-font>
+    </folioscope-player>
   </div>
 </template>
 
 <script setup lang="ts">
 import { nextTick, ref, watch } from "vue";
+import exampleUrl from "../../../../fixtures/figma/smart-animate.fig?url";
+import interUrl from "../../../../fixtures/fonts/Inter-Latin.woff?url";
 
 const src = ref("");
 const name = ref("");
@@ -40,15 +52,21 @@ const stage = ref("");
 const over = ref(false);
 const error = ref("");
 const missing = ref<string[]>([]);
+/** The file played has screens but no flow. */
+const still = ref(false);
+/** The font of the example: written by our generator, it does not store its letters. */
+const exampleFont = ref("");
 const player = ref<HTMLElement & { registerFont(font: object): void }>();
 
-function load(file: File | undefined) {
+function load(file: File | undefined, font = "") {
   if (!file) return;
+  exampleFont.value = font;
   if (src.value) URL.revokeObjectURL(src.value);
   name.value = file.name;
   stage.value = "reading";
   error.value = "";
   missing.value = [];
+  still.value = false;
   src.value = URL.createObjectURL(file);
 }
 
@@ -57,6 +75,12 @@ const drop = (event: DragEvent) => {
   over.value = false;
   load(event.dataTransfer?.files[0]);
 };
+
+/** The home page's prototype, as the design file it was baked from. */
+async function sample() {
+  const response = await fetch(exampleUrl);
+  load(new File([await response.blob()], "trips.fig"), interUrl);
+}
 
 async function fonts(event: Event) {
   for (const file of (event.target as HTMLInputElement).files ?? []) {
@@ -74,12 +98,16 @@ watch(player, async (el) => {
         (e as CustomEvent<{ stage: string }>).detail.stage
       ] ?? stage.value;
   });
-  el.addEventListener("folioscope:load", () => (stage.value = "playing"));
+  el.addEventListener("folioscope:load", (e) => {
+    still.value = (e as CustomEvent<{ flows: number }>).detail.flows === 0;
+    stage.value = still.value ? "no prototype" : "playing";
+  });
   el.addEventListener("folioscope:font-missing", (e) => {
     const font = (e as CustomEvent<{ font: string }>).detail.font;
     if (!missing.value.includes(font)) missing.value.push(font);
   });
   el.addEventListener("folioscope:error", (e) => {
+    stage.value = "not played";
     error.value = String((e as CustomEvent<{ error: unknown }>).detail.error);
   });
 });
@@ -106,6 +134,17 @@ watch(player, async (el) => {
   margin: 12px 0;
   font-size: 14px;
 }
+.sample {
+  margin: 12px 0;
+  font-size: 14px;
+}
+.sample button {
+  color: var(--vp-c-brand-1);
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.still,
 .missing {
   color: var(--vp-c-warning-1);
 }
