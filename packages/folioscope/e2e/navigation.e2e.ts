@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// End-to-end: bakes fixtures/figma/navigation.fig, plays it in Firefox through the built player.
+// End-to-end: bakes fixtures/figma/navigation.fig, plays it through the built player, in Firefox or
+// in the browser E2E_BROWSER names (webkit: Safari's engine).
 // Run with `pnpm --filter folioscope test:e2e` after `vp pack` and `cargo build -p folioscope`.
 import assert from "node:assert/strict";
-import { firefox } from "playwright";
+import { chromium, firefox, webkit } from "playwright";
 import { execFileSync } from "node:child_process";
 import { copyFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
@@ -52,7 +53,9 @@ ${query.get("before") ?? ""}
 <folioscope-player src="${query.get("src") ?? `/${query.get("folio")}.folio`}" ${query.has("controls") ? "controls" : ""} ${query.get("attributes") ?? ""} hotspots="${query.get("hotspots") ?? "on-miss"}" style="width: 375px">${query.get("children") ?? ""}</folioscope-player>`,
 );
 
-const browser = await firefox.launch();
+const engines = { chromium, firefox, webkit };
+const engine = engines[(process.env.E2E_BROWSER ?? "firefox") as keyof typeof engines];
+const browser = await engine.launch();
 try {
   const tab = await browser.newPage({ viewport: { width: 375, height: 812 } });
   const errors: string[] = [];
@@ -516,6 +519,26 @@ try {
   });
   await settledOn("Home");
   console.log("✓ full player: a dropped file (a blob: URL) plays");
+
+  // A file with no screen is an error, not a blank player.
+  await tab.route("**/empty.folio/index.json", (route) =>
+    route.fulfill({
+      json: { folio: 1, irVersion: 1, densities: [1], source: "fig", pages: [] },
+    }),
+  );
+  await tab.goto(`${server.origin}/?src=about:blank`);
+  const message = await tab.evaluate(
+    () =>
+      new Promise<string>((resolve) => {
+        const player = document.querySelector("folioscope-player")!;
+        player.addEventListener("folioscope:error", (event) =>
+          resolve(String((event as CustomEvent<{ error: unknown }>).detail.error)),
+        );
+        player.setAttribute("src", "/empty.folio");
+      }),
+  );
+  assert.match(message, /no screen to play/);
+  console.log("✓ errors: a file with no screen says so");
 
   // Fonts for a raw .sketch, which stores no glyphs: given as children, by a shared set, or by
   // registerFont(). Which fonts the bake lacks is told by folioscope:font-missing.
