@@ -20,6 +20,7 @@ import { fetchJson } from "helpers4/fetch";
 import { contains, fitContain } from "helpers4/geometry";
 import { thumbHashToDataURL } from "thumbhash";
 import {
+  colour,
   decoded,
   type HoldKind,
   play,
@@ -662,7 +663,7 @@ export class FolioscopePlayer extends BaseElement {
     layer.dataset.frame = overlay.frame.id;
     const backdrop = document.createElement("div");
     backdrop.className = "backdrop";
-    if (settings.backdrop) backdrop.style.background = settings.backdrop;
+    backdrop.style.background = colour(settings.backdrop) ?? "";
     // The backdrop covers the whole screen, so the screen below does not react while an overlay
     // is open, whether or not a click on it closes the overlay.
     backdrop.addEventListener("click", () => {
