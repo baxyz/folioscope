@@ -79,7 +79,11 @@ fn an_overlay_opens_at_its_position() {
         "{}/../../fixtures/xd/overlay.xd",
         env!("CARGO_MANIFEST_DIR")
     );
-    let ir = to_ir(&decode(&std::fs::read(&path).unwrap()).unwrap());
+    let file = decode(&std::fs::read(&path).unwrap()).unwrap();
+    // `inspect` reads the interactions on its own: it must name the overlay as the IR does.
+    let summary = summarize(&file).to_string();
+    assert!(summary.contains(r#"-> overlay "Sheet""#), "{summary}");
+    let ir = to_ir(&file);
     let [home, sheet] = ir.pages[0].frames.as_slice() else {
         panic!("two artboards expected");
     };

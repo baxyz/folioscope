@@ -226,7 +226,7 @@ fn to_interaction(
     };
     let action = match interaction["action"].as_str().unwrap_or("") {
         "artboard-transition" | "auto-animate" => navigation("NAVIGATE"),
-        "overlay" => navigation("OVERLAY"),
+        "overlay-transition" => navigation("OVERLAY"),
         "previous-artboard" | "goToPreviousArtboard" => Action::Back,
         other => Action::Unsupported(other.to_owned()),
     };
