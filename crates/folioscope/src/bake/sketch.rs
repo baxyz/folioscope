@@ -693,7 +693,8 @@ impl<'f> Svg<'_, 'f> {
             let range = if overridden.is_some() {
                 0..string.len()
             } else {
-                utf16_to_byte(index("location"))..utf16_to_byte(index("location") + index("length"))
+                utf16_to_byte(index("location"))
+                    ..utf16_to_byte(index("location").saturating_add(index("length")))
             };
             families.push(face.family.clone());
             spans.push((range, weight, face.italic, n(font, "size").max(1.0), style));

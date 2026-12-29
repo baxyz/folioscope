@@ -721,11 +721,11 @@ fn runs(node: &Value) -> Vec<Run> {
             strikethrough: decorated(&node["style"], "strikethrough"),
         }];
     };
-    let mut start = 0;
+    let mut start = 0usize;
     ranged
         .iter()
         .map(|style| {
-            let end = (start + index(&style["length"])).min(total);
+            let end = start.saturating_add(index(&style["length"])).min(total);
             let run = Run {
                 start,
                 end,

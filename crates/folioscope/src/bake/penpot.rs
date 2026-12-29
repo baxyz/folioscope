@@ -278,15 +278,18 @@ impl Svg<'_, '_> {
                 let Some(value) = value.as_str() else {
                     continue;
                 };
-                // Only what can neither run nor load anything is copied: a plain name (letters,
-                // digits, dashes), not `style`, not an event handler (`on…`), and an `href` only
-                // to an element of the document. `attr` escapes the value.
-                let plain = name.starts_with(|c: char| c.is_ascii_alphabetic())
+                // Only what can neither run nor load anything is copied: a plain name (a
+                // lowercase letter, then letters, digits and dashes), not `style`, not an event
+                // handler (`on…`), and an `href` only to an element of the document. The names
+                // are compared without their case, which the file chooses. `attr` escapes the
+                // value.
+                let plain = name.starts_with(|c: char| c.is_ascii_lowercase())
                     && name.chars().all(|c| c.is_ascii_alphanumeric() || c == '-');
+                let lower = name.to_ascii_lowercase();
                 if !plain
-                    || name == "style"
-                    || name.to_ascii_lowercase().starts_with("on")
-                    || (name == "href" && !value.starts_with('#'))
+                    || lower == "style"
+                    || lower.starts_with("on")
+                    || (lower == "href" && !value.starts_with('#'))
                 {
                     continue;
                 }
