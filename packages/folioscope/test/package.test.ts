@@ -20,3 +20,23 @@ describe("published packages", () => {
     expect(jsr.publish.include).toContain("LICENSE");
   });
 });
+
+// The glue wasm-bindgen generates only works with the crate of the same version, and that version
+// is written in five places no tool keeps in step.
+describe("the wasm-bindgen version", () => {
+  const pinned = /wasm-bindgen = "=([\d.]+)"/.exec(
+    read("../../../crates/folioscope-wasm/Cargo.toml"),
+  )![1]!;
+
+  test("is the one the workflows and the contributing guide install", () => {
+    expect(read("../../../.github/workflows/ci.yml")).toContain(`wasm-bindgen@${pinned}`);
+    expect(read("../../../.github/workflows/release.yml")).toContain(`wasm-bindgen@${pinned}`);
+    expect(read("../../../CONTRIBUTING.md")).toContain(`wasm-bindgen-cli --version ${pinned} `);
+  });
+
+  test("has the checksum of the archive the site's build downloads", () => {
+    expect(read("../../../scripts/ensure-wasm.ts")).toMatch(
+      new RegExp(`"${pinned.replaceAll(".", "\\.")}": "[0-9a-f]{64}"`),
+    );
+  });
+});
