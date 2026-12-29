@@ -305,7 +305,12 @@ function pick(id: string) {
 }
 
 async function copy() {
-  await navigator.clipboard?.writeText(markup.value).catch(() => undefined);
+  try {
+    await navigator.clipboard.writeText(markup.value);
+  } catch {
+    // No clipboard on this page, or the browser refused: the button keeps saying "Copy".
+    return;
+  }
   copied.value = true;
   setTimeout(() => (copied.value = false), 1500);
 }
