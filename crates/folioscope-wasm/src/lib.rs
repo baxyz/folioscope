@@ -18,16 +18,27 @@ struct DeclaredFont {
     hints: FontHints,
 }
 
-/// Bakes a `.fig`, `.sketch`, `.xd` or `.penpot` file; `avif` lets large, photo-like layers use AVIF.
-/// `fonts` maps font file names to their bytes, for text the file stores no glyphs for; `hints`
-/// is a JSON array of `{ name, family?, match?, weight?, italic? }` describing some of them.
-/// Returns `{ files, missingFonts }`: a `Map` from paths inside the `.folio` folder (`index.json`,
-/// `poster.webp`, `layers/…`) to their bytes, and the fonts some text needed and was not given
-/// (`Family Style`), plus the given files that are not fonts. `densities` (1x and 2x when absent)
-/// lets the browser bake only the one its screen needs. `svg` (true when absent) serves a layer as
-/// its SVG when it holds no image or filter and is lighter (docs/spec/bake.md); `max_states` (16 when
-/// absent) caps the states baked per interactive component (docs/spec/folio.md), and the result's
-/// `cappedComponents` lists those it cut, as `Component (frame): 16 of 40 states`.
+/// Bakes a `.fig`, `.sketch`, `.xd` or `.penpot` file.
+///
+/// - `avif` lets large, photo-like layers use AVIF.
+/// - `fonts` maps font file names to their bytes, for text the file stores no glyphs for.
+/// - `densities` lists the pixel densities to bake (1x and 2x when absent): the browser bakes
+///   only the one its screen needs.
+/// - `hints` is a JSON array of `{ name, family?, match?, weight?, italic? }` that describes
+///   some of the fonts.
+/// - `svg` (true when absent) serves a layer as its SVG when it holds no image or filter and is
+///   lighter (docs/spec/bake.md).
+/// - `max_states` (16 when absent) caps the states baked per interactive component
+///   (docs/spec/folio.md).
+///
+/// Returns `{ files, missingFonts, cappedComponents }`:
+///
+/// - `files`: a `Map` from paths inside the `.folio` folder (`index.json`, `poster.webp`,
+///   `layers/…`) to their bytes;
+/// - `missingFonts`: the fonts some text needed and was not given (`Family Style`), and the
+///   given files that are not fonts;
+/// - `cappedComponents`: the components `max_states` cut, as
+///   `Component (frame): 16 of 40 states`.
 ///
 /// # Errors
 ///
