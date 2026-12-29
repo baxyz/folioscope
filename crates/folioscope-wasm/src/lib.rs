@@ -9,6 +9,9 @@ use js_sys::{Array, Map, Object, Reflect, Uint8Array};
 use serde::Deserialize;
 use wasm_bindgen::prelude::*;
 
+/// What a bake answers when its result cannot be handed to JavaScript.
+const RESULT: &str = "the bake ended, but its result could not be built";
+
 /// What a page says about one of the fonts it gives: the name of its entry in `fonts`, and the
 /// family names, weight and style to use instead of what the file says.
 #[derive(Deserialize)]
@@ -108,10 +111,9 @@ pub fn bake(
         })
         .collect();
     let result = Object::new();
-    Reflect::set(&result, &"cappedComponents".into(), &capped)
-        .map_err(|_| JsError::new("result"))?;
-    Reflect::set(&result, &"files".into(), &files).map_err(|_| JsError::new("result"))?;
-    Reflect::set(&result, &"missingFonts".into(), &missing).map_err(|_| JsError::new("result"))?;
+    Reflect::set(&result, &"cappedComponents".into(), &capped).map_err(|_| JsError::new(RESULT))?;
+    Reflect::set(&result, &"files".into(), &files).map_err(|_| JsError::new(RESULT))?;
+    Reflect::set(&result, &"missingFonts".into(), &missing).map_err(|_| JsError::new(RESULT))?;
     Ok(result)
 }
 
