@@ -14,7 +14,7 @@ on:
   workflow_dispatch:
     inputs:
       bump:
-        description: Type de release
+        description: Version bump (auto reads it from the commits; resume finishes a release whose tag exists)
         type: choice
         default: auto
         options: [auto, patch, minor, major, alpha, beta, rc, resume]

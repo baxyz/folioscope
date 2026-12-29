@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Security vulnerability
+    url: https://github.com/baxyz/folioscope/security/advisories/new
+    about: Report it privately, not in a public issue (see SECURITY.md).
+  - name: What plays today, and what is left
+    url: https://folioscope.baxyz.dev/roadmap
+    about: The Roadmap and Compatibility pages list every feature, per format.
