@@ -2,9 +2,10 @@
 
 //! The node tree of a decoded `.fig`: nodes by id, children in layer order, blobs and images.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::fmt;
 
+use crate::MAX_DEPTH;
 use crate::figma::FigFile;
 use crate::kiwi::Value;
 
@@ -86,7 +87,7 @@ impl<'a> Tree<'a> {
                 },
             );
         }
-        let children = children
+        let mut children = children
             .into_iter()
             .map(|(parent, mut list)| {
                 // Figma orders siblings by comparing their position keys as strings.
@@ -94,6 +95,7 @@ impl<'a> Tree<'a> {
                 (parent, list.into_iter().map(|(_, id)| id).collect())
             })
             .collect();
+        untangle(&mut children);
         Self {
             file,
             nodes,
@@ -143,6 +145,41 @@ impl<'a> Tree<'a> {
             .images
             .get(&helpers4::hex::encode(hash))
             .map(Vec::as_slice)
+    }
+}
+
+/// Makes the parent links a tree, whatever the file says. Every node names its parent, and
+/// nothing stops a file from listing a node twice, under itself or under one of its own
+/// descendants: a node met a second time, or deeper than [`MAX_DEPTH`](crate::MAX_DEPTH), is taken
+/// out of its parent's children, so every walk over the tree ends.
+fn untangle(children: &mut HashMap<NodeId, Vec<NodeId>>) {
+    let listed: HashSet<NodeId> = children.values().flatten().copied().collect();
+    // From the nodes nothing lists (the document), then from what only a loop reaches. Sorted, so
+    // that the same file always loses the same links.
+    let (mut roots, mut rest): (Vec<NodeId>, Vec<NodeId>) = children
+        .keys()
+        .copied()
+        .partition(|id| !listed.contains(id));
+    roots.sort_unstable_by_key(|id| (id.session, id.local));
+    rest.sort_unstable_by_key(|id| (id.session, id.local));
+    let mut seen = HashSet::new();
+    for start in roots.into_iter().chain(rest) {
+        if !seen.insert(start) {
+            continue;
+        }
+        let mut stack = vec![(start, 0)];
+        while let Some((id, depth)) = stack.pop() {
+            let Some(list) = children.get_mut(&id) else {
+                continue;
+            };
+            list.retain(|&child| {
+                let kept = depth < MAX_DEPTH && seen.insert(child);
+                if kept {
+                    stack.push((child, depth + 1));
+                }
+                kept
+            });
+        }
     }
 }
 

@@ -11,6 +11,7 @@ use std::io::{Cursor, Read};
 
 use serde_json::Value;
 
+use crate::MAX_DEPTH;
 use crate::summary::{Action, Flow, Frame, Interaction, Page, Summary, Transition};
 
 /// The root frame of every page, parent of its top-level shapes.
@@ -114,10 +115,6 @@ pub fn decode(archive: &[u8]) -> Result<PenpotFile, PenpotError> {
         media,
     })
 }
-
-/// How deep a shape may sit under its page; what is deeper is left out. The walks over the
-/// shapes follow their tree: a file must not be able to make them run out of stack.
-const MAX_DEPTH: usize = 64;
 
 /// Makes a page's shapes a tree, whatever the file says. A shape lists its children by id
 /// (`shapes`): one listed a second time (by itself, by one of its own descendants, by another
