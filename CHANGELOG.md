@@ -4,12 +4,24 @@ All notable changes to this project are documented in this file.
 
 ## [Unreleased]
 
+## [1.1.0] - 2026-12-29
+
 The site explains [what the licence means for you](https://folioscope.baxyz.dev/license), and the
 published JavaScript names its licence and its source at the top of each file. A design file with
 no screen is now an error instead of a blank player, and `folioscope:load` also tells how many
 flows the file has: none means it holds no prototype. The player is tested in WebKit, Safari's
 engine, besides Firefox and Chromium. Shadows and blurs are drawn by resvg 0.51 and may differ by a
 hair from an earlier bake.
+
+### Features
+
+- **playground**: Play an example, and say when a file has no prototype
+- **site**: Add a logo, link previews, a sitemap and canonical addresses
+
+### Bug fixes
+
+- **player**: Say when a design file has no screen, and how many flows it has
+- **site**: Fit the compatibility table and the flip book on a phone
 
 ## [1.0.1] - 2026-11-23
 
@@ -145,7 +157,8 @@ fonts for the text a file stores no glyphs for.
 0.0.2 to 0.0.6 and 0.0.8 (October 2026) set up the packages and their publishing to npm, JSR and
 crates.io, with nothing to note for the people using them.
 
-[Unreleased]: https://github.com/baxyz/folioscope/compare/v1.0.1...HEAD
+[Unreleased]: https://github.com/baxyz/folioscope/compare/v1.1.0...HEAD
+[1.1.0]: https://github.com/baxyz/folioscope/compare/v1.0.1...v1.1.0
 [1.0.1]: https://github.com/baxyz/folioscope/compare/v1.0.0...v1.0.1
 [1.0.0]: https://github.com/baxyz/folioscope/compare/v0.1.0...v1.0.0
 [0.1.0]: https://github.com/baxyz/folioscope/compare/v0.0.8...v0.1.0
