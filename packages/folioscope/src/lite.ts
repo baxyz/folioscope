@@ -271,9 +271,7 @@ function renderComponent(
       return;
     }
     void img
-      .animate([{ opacity: 0 }, { opacity: 1 }], {
-        ...timing(transition),
-      })
+      .animate([{ opacity: 0 }, { opacity: 1 }], timing(transition))
       .finished.catch(() => undefined)
       .then(() => before.remove());
   };
@@ -333,10 +331,7 @@ export async function playOverlay(
 ): Promise<void> {
   const reduced = prefersReducedMotion();
   if (reduced || transition.durationMs === 0 || transition.kind.type === "instant") return;
-  const options: KeyframeAnimationOptions = {
-    ...timing(transition),
-    fill: "both",
-  };
+  const options: KeyframeAnimationOptions = { ...timing(transition), fill: "both" };
   const kind = transition.kind;
   const [hidden, shown]: Keyframe[] =
     kind.type === "slideIn" || kind.type === "moveIn" || kind.type === "push"
@@ -364,20 +359,19 @@ export async function playSmart(
   layerUrl: (layer: Layer) => string,
 ): Promise<void> {
   if (!fromParts?.length || !toParts?.length || prefersReducedMotion()) return;
-  const from = { parts: fromParts };
-  const to = { parts: toParts };
   const options: KeyframeAnimationOptions = { ...timing(transition), fill: "both" };
   const layer = document.createElement("div");
   layer.className = "smart";
-  // Pairs by name, in order: the n-th part named X in `from` with the n-th one in `to`.
+  // Pairs by name, in order: the n-th part named X in `from` with the n-th one in `to`. `pairs`
+  // gives the partner in `to` of a part of `from`, `partners` the other way round.
   const pairs = new Map<number, number>();
-  for (const [i, part] of from.parts.entries()) {
-    const j = to.parts.findIndex(
-      (other, k) => other.name === part.name && ![...pairs.values()].includes(k),
-    );
-    if (j >= 0) pairs.set(i, j);
+  const partners = new Map<number, number>();
+  for (const [i, part] of fromParts.entries()) {
+    const j = toParts.findIndex((other, k) => other.name === part.name && !partners.has(k));
+    if (j < 0) continue;
+    pairs.set(i, j);
+    partners.set(j, i);
   }
-  const partnerOf = (j: number) => [...pairs].find(([, k]) => k === j)?.[0];
   const moves: [HTMLElement, Keyframe[]][] = [];
   /**
    * The element drawn for each part, by its index in `from` and in `to`. A part of `to` has none
@@ -385,9 +379,9 @@ export async function playSmart(
    */
   const fromEls: HTMLElement[] = [];
   const toEls: (HTMLElement | undefined)[] = [];
-  for (const [i, part] of from.parts.entries()) {
+  for (const [i, part] of fromParts.entries()) {
     const j = pairs.get(i);
-    const end = j === undefined ? undefined : to.parts[j]!;
+    const end = j === undefined ? undefined : toParts[j]!;
     // Two plain boxes: one box changes size, corners, colour and place; nothing to cross-fade.
     if (end && part.shape && end.shape) {
       const box = partElement(layer, part, layerUrl);
@@ -406,9 +400,9 @@ export async function playSmart(
         : [{ opacity: 1 }, { opacity: 0 }],
     ]);
   }
-  for (const [j, part] of to.parts.entries()) {
-    const i = partnerOf(j);
-    const start = i === undefined ? undefined : from.parts[i]!;
+  for (const [j, part] of toParts.entries()) {
+    const i = partners.get(j);
+    const start = i === undefined ? undefined : fromParts[i]!;
     if (start?.shape && part.shape) continue;
     const el = partElement(layer, part, layerUrl);
     toEls[j] = el;
@@ -426,8 +420,8 @@ export async function playSmart(
   // that covers another in the design keeps covering it while they move. A part that only
   // leaves stays above the part it was above.
   const order: HTMLElement[] = [];
-  for (const j of to.parts.keys()) {
-    const i = partnerOf(j);
+  for (const j of toParts.keys()) {
+    const i = partners.get(j);
     if (i !== undefined) order.push(fromEls[i]!);
     if (toEls[j]) order.push(toEls[j]!);
   }
@@ -562,13 +556,9 @@ export async function play(
     transition.kind.type === "instant"
   )
     return;
-  const options: KeyframeAnimationOptions = {
-    ...timing(transition),
-    fill: "both",
-  };
+  const options: KeyframeAnimationOptions = { ...timing(transition), fill: "both" };
   const kind = transition.kind;
   const animations: Animation[] = [];
-  const slide = (side: Side, sign: number) => offset(side, sign);
   // A slide also moves the screen underneath, a little and the other way; a "move in" or "move
   // out" leaves it in place.
   const parallax = kind.type === "slideIn" || kind.type === "slideOut" ? PARALLAX : 0;
@@ -579,23 +569,23 @@ export async function play(
       if (reverse) {
         outgoing.style.zIndex = "1";
         animations.push(
-          outgoing.animate([{ transform: "none" }, { transform: slide(kind.from, 1) }], options),
+          outgoing.animate([{ transform: "none" }, { transform: offset(kind.from, 1) }], options),
         );
         if (parallax)
           animations.push(
             incoming.animate(
-              [{ transform: slide(kind.from, -parallax) }, { transform: "none" }],
+              [{ transform: offset(kind.from, -parallax) }, { transform: "none" }],
               options,
             ),
           );
       } else {
         animations.push(
-          incoming.animate([{ transform: slide(kind.from, 1) }, { transform: "none" }], options),
+          incoming.animate([{ transform: offset(kind.from, 1) }, { transform: "none" }], options),
         );
         if (parallax)
           animations.push(
             outgoing.animate(
-              [{ transform: "none" }, { transform: slide(kind.from, -parallax) }],
+              [{ transform: "none" }, { transform: offset(kind.from, -parallax) }],
               options,
             ),
           );
@@ -604,8 +594,8 @@ export async function play(
     case "push": {
       const sign = reverse ? -1 : 1;
       animations.push(
-        incoming.animate([{ transform: slide(kind.from, sign) }, { transform: "none" }], options),
-        outgoing.animate([{ transform: "none" }, { transform: slide(kind.from, -sign) }], options),
+        incoming.animate([{ transform: offset(kind.from, sign) }, { transform: "none" }], options),
+        outgoing.animate([{ transform: "none" }, { transform: offset(kind.from, -sign) }], options),
       );
       break;
     }
@@ -613,12 +603,12 @@ export async function play(
     case "moveOut":
       outgoing.style.zIndex = "1";
       animations.push(
-        outgoing.animate([{ transform: "none" }, { transform: slide(kind.to, 1) }], options),
+        outgoing.animate([{ transform: "none" }, { transform: offset(kind.to, 1) }], options),
       );
       if (parallax)
         animations.push(
           incoming.animate(
-            [{ transform: slide(kind.to, -parallax) }, { transform: "none" }],
+            [{ transform: offset(kind.to, -parallax) }, { transform: "none" }],
             options,
           ),
         );
