@@ -214,6 +214,18 @@ const Cell = defineComponent({
   visibility: visible;
   opacity: 1;
 }
+/* No room beside the cell: the tip shows at the bottom of the screen. */
+@media (max-width: 959px) {
+  :deep(.cell .tip) {
+    position: fixed;
+    right: 16px;
+    bottom: 16px;
+    left: 16px;
+    width: auto;
+    max-width: none;
+    transform: none;
+  }
+}
 @media (max-width: 640px) {
   .matrix th.format,
   .matrix td {
