@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+// A small builder of `.fig` files, for the fixtures: only the nodes and fields generate.ts needs.
 import { createHash } from "node:crypto";
 import { constants, zstdCompressSync } from "node:zlib";
 import { zipSync } from "fflate";
@@ -61,7 +62,8 @@ export interface Transition {
 
 const FIXED_DATE = new Date("2026-01-01T00:00:00Z");
 
-// Sibling order keys, compared as strings by Figma: "!", '"', "#", …
+// The key that orders a node among its siblings. Figma compares these keys as strings: one
+// printable ASCII character per child, from "!" on, is enough for a fixture.
 function position(index: number): string {
   if (index > 0x7d - 0x21) throw new Error("fixture parent has too many children");
   return String.fromCharCode(0x21 + index);
@@ -220,8 +222,8 @@ export class FigmaBuilder {
 
   /**
    * A text in Inter: left-aligned, it grows with its content; centered or right-aligned, it keeps
-   * the width of its box. Figma stores the outline of each glyph
-   * it laid out; this one stores none, so the bake lays it out with the fonts it is given.
+   * the width of its box. Figma stores the outline of each glyph it laid out; this builder stores
+   * none, so the bake lays the text out with the fonts it is given.
    */
   text(
     parent: FigGuid,
@@ -460,7 +462,10 @@ export class FigmaBuilder {
   }
 }
 
-/** A gradient paint: `type` `GRADIENT_LINEAR`, `_RADIAL`, `_ANGULAR` or `_DIAMOND`, across the box. */
+/**
+ * A gradient paint across the box: `type` is `GRADIENT_LINEAR`, `GRADIENT_RADIAL`,
+ * `GRADIENT_ANGULAR` or `GRADIENT_DIAMOND`.
+ */
 export function gradient(type: string, from: string, to: string) {
   return {
     type,

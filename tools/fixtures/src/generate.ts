@@ -1,4 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+// Writes every file of fixtures/: the design files the tests and the site's demos are baked from.
+// Each function below builds one of them with the builder of its format (figma.ts, sketch.ts,
+// penpot.ts, xd.ts); the table at the end of the file names the file each one writes. The output
+// is deterministic (fixed ids and dates), so running this again without a change rewrites the same
+// bytes. Run with `pnpm --filter @folioscope/fixtures-tools generate`.
 import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -257,8 +262,8 @@ function overlay(): FigmaBuilder {
 
 /**
  * A vertically scrolling feed with a fixed header and tab bar, and a "back to top" link. Figma
- * plays it only with a device set on the page and the content grouped in a frame (checked by
- * importing variants).
+ * plays the scroll only with a device set on the page and the content grouped in a frame, as
+ * importing variants of this file into Figma showed.
  */
 function scroll(): FigmaBuilder {
   const figma = new FigmaBuilder();
@@ -406,7 +411,7 @@ function triggers(): FigmaBuilder {
   label(figma, pressed, "Button label", button, "Pressed ✓");
   words(figma, pressed, "Title", { x: 24, y: 64 }, "Triggers", { size: 28, bold: true });
 
-  // Shift + right arrow, or a swipe on the card, opens the details; Escape-free back.
+  // Shift + right arrow, or a swipe on the card, opens the details, which has a Back button.
   const details = figma.frame(page, "Details", { x: 1900, y: 0, ...PHONE }, "#F9FAFB");
   figma.on(
     home,

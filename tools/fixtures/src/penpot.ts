@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+// A small builder of `.penpot` files, for the fixtures: only the shapes generate.ts needs.
 import { readFileSync } from "node:fs";
 import { zipSync } from "fflate";
 import type { Box } from "./figma.ts";
