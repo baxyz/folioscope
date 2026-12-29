@@ -2,6 +2,7 @@
 
 //! `.fig` → IR v1 (docs/spec/folio.md): pages, flows, top-level frames and their hotspots.
 
+use crate::MAX_WALK_DEPTH;
 use crate::figma::FigFile;
 use helpers4::geometry::{self, Matrix};
 
@@ -127,6 +128,8 @@ struct Walk<'t, 'a> {
     /// Frames inside the screen that scroll, and the one being walked through.
     scrollers: Vec<Scroller>,
     scroller: Option<String>,
+    /// How many nodes down the walk is, instances entered: see [`MAX_WALK_DEPTH`].
+    depth: usize,
 }
 
 impl<'t, 'a> Walk<'t, 'a> {
@@ -139,6 +142,7 @@ impl<'t, 'a> Walk<'t, 'a> {
             overrides: Overrides::default(),
             scrollers: Vec::new(),
             scroller: None,
+            depth: 0,
         }
     }
 
@@ -146,8 +150,26 @@ impl<'t, 'a> Walk<'t, 'a> {
     /// component state's), `fixed` says the node is in a fixed child of a scrolling frame, `path`
     /// lists the instances above it. Instances are walked through their component's children;
     /// interactive ones become components, nested in a component's state up to
-    /// [`MAX_NESTING`] deep (`in_state` counts how deep).
+    /// [`MAX_NESTING`] deep (`in_state` counts how deep). A node deeper than [`MAX_WALK_DEPTH`]
+    /// is left out.
     fn node(
+        &mut self,
+        node: &Node<'a>,
+        to_frame: Affine,
+        fixed: bool,
+        path: &mut Vec<String>,
+        in_state: u8,
+    ) {
+        if self.depth == MAX_WALK_DEPTH {
+            return;
+        }
+        self.depth += 1;
+        self.visit(node, to_frame, fixed, path, in_state);
+        self.depth -= 1;
+    }
+
+    /// What [`Walk::node`] does once it knows the node is not too deep.
+    fn visit(
         &mut self,
         node: &Node<'a>,
         to_frame: Affine,

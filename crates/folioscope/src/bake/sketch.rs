@@ -15,6 +15,7 @@
 use std::collections::{BTreeSet, HashMap};
 use std::fmt::Write as _;
 
+use crate::MAX_WALK_DEPTH;
 use crate::ir::{self, Rect};
 use crate::sketch::SketchFile;
 use helpers4::color::Rgba;
@@ -112,6 +113,7 @@ impl SketchDraw<'_> {
                 Part::Content => Some((false, fixed.to_vec())),
                 Part::Fixed => Some((true, fixed.to_vec())),
             },
+            depth: 0,
         };
         // An artboard without a background color shows white, as in Sketch's player.
         let background = if artboard["hasBackgroundColor"] == true {
@@ -207,6 +209,8 @@ struct Svg<'d, 'f> {
     /// Which of the artboard's own layers to draw: `(true, ids)` only those, `(false, ids)` all
     /// except those; all when absent.
     top: Option<(bool, Vec<String>)>,
+    /// How many layers down the walk is, symbols entered: see [`MAX_WALK_DEPTH`].
+    depth: usize,
 }
 
 impl<'f> Svg<'_, 'f> {
@@ -216,8 +220,19 @@ impl<'f> Svg<'_, 'f> {
         format!("{}{prefix}{}", self.backdrop.prefix, self.next_id)
     }
 
-    /// Draws a layer and what it holds, in its parent's coordinates.
+    /// Draws a layer and what it holds, in its parent's coordinates. A layer deeper than
+    /// [`MAX_WALK_DEPTH`] is left out.
     fn layer(&mut self, layer: &'f Value) {
+        if self.depth == MAX_WALK_DEPTH {
+            return;
+        }
+        self.depth += 1;
+        self.draw_layer(layer);
+        self.depth -= 1;
+    }
+
+    /// What [`Svg::layer`] does once it knows the layer is not too deep.
+    fn draw_layer(&mut self, layer: &'f Value) {
         if layer["isVisible"] == false
             || self
                 .backdrop
@@ -347,6 +362,7 @@ impl<'f> Svg<'_, 'f> {
                 stop_at: layer["do_objectID"].as_str().map(str::to_owned),
                 ..fx::Backdrop::default()
             },
+            depth: self.depth,
         };
         behind.children(artboard);
         let (clip, filter) = (self.id("c"), self.id("f"));

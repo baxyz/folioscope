@@ -7,6 +7,7 @@ use std::collections::HashMap;
 
 use serde_json::Value;
 
+use crate::MAX_WALK_DEPTH;
 use crate::ir::{
     Action, Document, Easing, Flow, Frame, Hotspot, Interaction, Page, Rect, Scroll,
     ScrollDirection, Side, SourceFormat, Transition, TransitionKind, Trigger,
@@ -52,6 +53,7 @@ pub fn to_ir(file: &SketchFile) -> Document {
                                 fixed,
                                 &masters,
                                 &mut Vec::new(),
+                                0,
                                 &mut hotspots,
                             );
                         }
@@ -120,16 +122,18 @@ pub(crate) fn symbol_masters(file: &SketchFile) -> HashMap<&str, &Value> {
 
 /// Walks a layer; `origin` is its parent's top-left corner in the artboard's coordinates.
 /// `open` lists the symbols of the instances walked into: one that holds an instance of itself
-/// is not walked again inside itself.
+/// is not walked again inside itself. `depth` counts the layers above this one, symbols entered:
+/// a layer deeper than [`MAX_WALK_DEPTH`] is left out.
 fn collect<'f>(
     layer: &'f Value,
     origin: (f32, f32),
     fixed: bool,
     masters: &HashMap<&'f str, &'f Value>,
     open: &mut Vec<&'f str>,
+    depth: usize,
     out: &mut Vec<Hotspot>,
 ) {
-    if layer["isVisible"] == false {
+    if layer["isVisible"] == false || depth == MAX_WALK_DEPTH {
         return;
     }
     let mut bounds = rect(&layer["frame"]);
@@ -162,7 +166,15 @@ fn collect<'f>(
     };
     open.extend(symbol);
     for child in children.as_array().into_iter().flatten() {
-        collect(child, (bounds.x, bounds.y), fixed, masters, open, out);
+        collect(
+            child,
+            (bounds.x, bounds.y),
+            fixed,
+            masters,
+            open,
+            depth + 1,
+            out,
+        );
     }
     if symbol.is_some() {
         open.pop();
