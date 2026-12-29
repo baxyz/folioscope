@@ -127,6 +127,15 @@ function isRaw(src: string): boolean {
   return RAW.test(src) || src.startsWith("blob:");
 }
 
+/** A source once fetched or baked, before it replaces the prototype on screen. */
+interface Source {
+  index: FolioIndex;
+  /** URL of the `.folio` folder, ending with `/`; empty when the files are in `files`. */
+  base: string;
+  /** The folder's files by path, when the bake ran in the browser. */
+  files?: Map<string, Uint8Array>;
+}
+
 // Keeps the module importable where `HTMLElement` is undefined: server-side rendering (the
 // VitePress build) and Node (the Vite plugin).
 const BaseElement: typeof HTMLElement =
@@ -336,60 +345,67 @@ export class FolioscopePlayer extends BaseElement {
     const attempt = ++this.loading;
     this.showPoster();
     try {
-      const index = isRaw(src) ? await this.loadRaw(src, attempt) : await this.loadFolio(src);
-      if (!index) return;
+      const source = isRaw(src) ? await this.loadRaw(src, attempt) : await this.loadFolio(src);
+      // A newer `src` took over meanwhile: the prototype on screen stays as it is.
+      if (!source || attempt !== this.loading) return;
+      const { index } = source;
       if (index.folio > SUPPORTED_FOLIO || index.irVersion > SUPPORTED_IR) {
         throw new Error(
           `${src} was baked by a newer folioscope (folio v${index.folio}, IR v${index.irVersion})`,
         );
       }
-      if (attempt !== this.loading) return;
       if (!index.pages.some((page) => page.frames.length > 0)) {
         throw new Error(`${src} has no screen to play`);
       }
+      // Only now does this source replace the one on screen: had it failed, the previous
+      // prototype would still play, from its own files.
+      this.forgetBlobs();
+      this.base = source.base;
+      for (const [path, bytes] of source.files ?? []) {
+        const type = mediaTypeOfPath(path) ?? "application/octet-stream";
+        this.blobs.set(
+          path,
+          URL.createObjectURL(new Blob([bytes as Uint8Array<ArrayBuffer>], { type })),
+        );
+      }
       this.index = index;
       const dpr = globalThis.devicePixelRatio ?? 1;
-      this.density =
-        [...index.densities].sort((a, b) => a - b).find((d) => d >= dpr) ??
-        Math.max(...index.densities);
+      const densities = [...index.densities].sort((a, b) => a - b);
+      this.density = densities.find((d) => d >= dpr) ?? densities.at(-1) ?? 1;
       this.startPage();
       this.emit("folioscope:load", {
         pages: index.pages.length,
         flows: index.pages.reduce((count, page) => count + page.flows.length, 0),
       });
     } catch (error) {
-      this.emit("folioscope:error", { error });
+      // The failure of a source already replaced by another is nobody's concern any more.
+      if (attempt === this.loading) this.emit("folioscope:error", { error });
     }
   }
 
   /** A `.folio` folder (or its `index.json`). */
-  private async loadFolio(src: string): Promise<FolioIndex> {
-    this.forgetBlobs();
-    this.base = src.endsWith("index.json")
+  private async loadFolio(src: string): Promise<Source> {
+    const base = src.endsWith("index.json")
       ? src.slice(0, -"index.json".length)
       : src.endsWith("/")
         ? src
         : `${src}/`;
     // `fetchJson` retries on a network error or a 5xx response; a 404 fails at once.
-    return fetchJson<FolioIndex>(`${this.base}index.json`);
+    return { index: await fetchJson<FolioIndex>(`${base}index.json`), base };
   }
 
   /**
    * A raw design file: its baked `.folio` next to it when there is one (`app.fig` →
    * `app.folio/`), else baked here by the full player, loaded on demand.
    */
-  private async loadRaw(src: string, attempt: number): Promise<FolioIndex | undefined> {
+  private async loadRaw(src: string, attempt: number): Promise<Source | undefined> {
     // Only a file named by its extension can have a baked folder next to it: a dropped file
     // (`blob:`) cannot.
     const sibling = src.replace(RAW, ".folio/");
     const found = RAW.test(src)
       ? await fetch(`${sibling}index.json`).catch(() => undefined)
       : undefined;
-    if (found?.ok) {
-      this.forgetBlobs();
-      this.base = sibling;
-      return (await found.json()) as FolioIndex;
-    }
+    if (found?.ok) return { index: (await found.json()) as FolioIndex, base: sibling };
     // The fonts are `<folioscope-font>` children of the element: while the document is still
     // being parsed, the parser may not have reached them yet.
     if (document.readyState === "loading") {
@@ -407,18 +423,13 @@ export class FolioscopePlayer extends BaseElement {
     });
     if (attempt !== this.loading) return undefined;
     for (const font of baked.missingFonts) this.emit("folioscope:font-missing", { font });
-    this.forgetBlobs();
-    this.base = "";
-    for (const [path, bytes] of baked.files) {
-      const type = mediaTypeOfPath(path) ?? "application/octet-stream";
-      this.blobs.set(
-        path,
-        URL.createObjectURL(new Blob([bytes as Uint8Array<ArrayBuffer>], { type })),
-      );
-    }
     const index = baked.files.get("index.json");
     if (!index) throw new Error(`${src}: the bake made no index.json`);
-    return JSON.parse(new TextDecoder().decode(index)) as FolioIndex;
+    return {
+      index: JSON.parse(new TextDecoder().decode(index)) as FolioIndex,
+      base: "",
+      files: baked.files,
+    };
   }
 
   /**
