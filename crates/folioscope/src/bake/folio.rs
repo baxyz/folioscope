@@ -27,7 +27,7 @@ use crate::bake::penpot::PenpotDraw;
 use crate::bake::sketch::SketchDraw;
 use crate::bake::text::Typesetter;
 use crate::bake::xd::XdDraw;
-use crate::bake::{RenderError, render_pixmap, svg_safe, svg_size};
+use crate::bake::{MAX_IMAGE_SIDE, RenderError, render_layer, svg_safe, svg_size};
 use crate::xd::{XdFile, ir::to_ir as xd_ir};
 
 /// Version of the `.folio` layout, independent of the IR's.
@@ -100,8 +100,8 @@ pub struct BakeReport {
     pub capped_components: Vec<CappedComponent>,
     /// Fonts some text needed and was not given (`Family Style`).
     pub missing_fonts: BTreeSet<String>,
-    /// Frames left out because an image of them would be wider or taller than the formats allow
-    /// (a 28,000 px strip of icons, say): by name.
+    /// Frames left out because an image of them, or of one of their layers, would be wider or
+    /// taller than the formats allow (a 28,000 px strip of icons, say): by name.
     pub skipped_frames: Vec<String>,
     /// Pages left out for having no flow while another page has one: by name.
     pub skipped_pages: Vec<String>,
@@ -120,9 +120,6 @@ pub struct CappedComponent {
 
 /// States baked per interactive component by default (docs/spec/folio.md).
 pub const DEFAULT_MAX_STATES: usize = 16;
-
-/// The longest side of an image WebP can hold.
-const MAX_IMAGE_SIDE: f32 = 16383.0;
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -429,7 +426,7 @@ fn encode_layer(
     let mut format = None;
     let mut files = Vec::with_capacity(densities.len());
     for &density in densities {
-        let pixmap = render_pixmap(markup, f32::from(density)).map_err(LayerError::Render)?;
+        let pixmap = render_layer(markup, f32::from(density)).map_err(LayerError::Render)?;
         let (chosen, bytes) = match format {
             None => encode_best(&pixmap, options.avif).map_err(LayerError::Render)?,
             Some(f) => (f, encode(&pixmap, f).map_err(LayerError::Render)?),
@@ -643,37 +640,44 @@ pub fn bake_into(
                 report.skipped_frames.push(frame.name.clone());
                 continue;
             }
-            let whole = draw
-                .frame(frame)
-                .ok_or_else(|| BakeError::MissingFrame(frame.id.clone()))?;
-            let render_error = |source| BakeError::Render {
-                frame: frame.id.clone(),
-                source,
+            // The frame's files are held back until the whole frame is baked: one of its layers
+            // may still turn out too large, and a frame left out must leave no file behind.
+            let mut files: Vec<(String, Vec<u8>)> = Vec::new();
+            let mut hold = |path: &str, bytes: &[u8]| {
+                files.push((path.to_owned(), bytes.to_vec()));
+                Ok(())
             };
-            let placeholder = crate::bake::placeholder(&whole).map_err(render_error)?;
-            let layers = bake_layers(draw, frame, &whole, options, &mut report, sink)?;
-            // The poster stands in for the starting frame until the player runs: 1x, lossless.
-            if Some(frame.id.as_str()) == first_start {
-                let pixmap = render_pixmap(&whole, 1.0).map_err(render_error)?;
-                poster = Some(encode(&pixmap, ImageFormat::Webp).map_err(render_error)?);
+            let mut counted = BakeReport::default();
+            let wants_poster = Some(frame.id.as_str()) == first_start;
+            let parts = smart.contains(frame.id.as_str());
+            match bake_frame(
+                draw,
+                frame,
+                (wants_poster, parts),
+                options,
+                &mut counted,
+                &mut hold,
+            ) {
+                Ok((baked, frame_poster)) => {
+                    for (path, bytes) in files {
+                        sink(&path, &bytes)?;
+                    }
+                    report.frames += 1;
+                    report.layers += counted.layers;
+                    report.svg_layers += counted.svg_layers;
+                    report.bytes += counted.bytes;
+                    report.capped_components.extend(counted.capped_components);
+                    poster = frame_poster.or(poster);
+                    frames.push(baked);
+                }
+                // A layer of the frame (what scrolls in it, a component's state, a part) is
+                // larger than an image can be: the frame is left out, as one too large itself.
+                Err(BakeError::Render {
+                    source: RenderError::TooLarge { .. },
+                    ..
+                }) => report.skipped_frames.push(frame.name.clone()),
+                Err(error) => return Err(error),
             }
-            report.frames += 1;
-            let components = bake_components(draw, frame, options, &mut report, sink)?;
-            let parts = if smart.contains(frame.id.as_str()) {
-                bake_parts(draw, frame, options, &mut report, sink)?
-            } else {
-                Vec::new()
-            };
-            frames.push(FolioFrame {
-                frame: ir::Frame {
-                    components: Vec::new(),
-                    ..frame.clone()
-                },
-                layers,
-                components,
-                parts,
-                placeholder,
-            });
         }
         pages.push(FolioPage {
             id: &page.id,
@@ -702,6 +706,51 @@ pub fn bake_into(
     report.bytes += json.len();
     sink("index.json", json.as_bytes())?;
     Ok(report)
+}
+
+/// Bakes one frame into `sink`: its layers, its components and, with `parts`, its smart-animate
+/// parts. With `poster`, also returns the frame as the lossless 1x image that stands in for the
+/// starting frame until the player runs. `report` counts what was written.
+fn bake_frame<'a>(
+    draw: &mut dyn Draw,
+    frame: &'a ir::Frame,
+    (poster, parts): (bool, bool),
+    options: &BakeOptions,
+    report: &mut BakeReport,
+    sink: &mut Sink<'_>,
+) -> Result<(FolioFrame<'a>, Option<Vec<u8>>), BakeError> {
+    let whole = draw
+        .frame(frame)
+        .ok_or_else(|| BakeError::MissingFrame(frame.id.clone()))?;
+    let render_error = |source| BakeError::Render {
+        frame: frame.id.clone(),
+        source,
+    };
+    let placeholder = crate::bake::placeholder(&whole).map_err(render_error)?;
+    let layers = bake_layers(draw, frame, &whole, options, report, sink)?;
+    let poster = if poster {
+        let pixmap = render_layer(&whole, 1.0).map_err(render_error)?;
+        Some(encode(&pixmap, ImageFormat::Webp).map_err(render_error)?)
+    } else {
+        None
+    };
+    let components = bake_components(draw, frame, options, report, sink)?;
+    let parts = if parts {
+        bake_parts(draw, frame, options, report, sink)?
+    } else {
+        Vec::new()
+    };
+    let baked = FolioFrame {
+        frame: ir::Frame {
+            components: Vec::new(),
+            ..frame.clone()
+        },
+        layers,
+        components,
+        parts,
+        placeholder,
+    };
+    Ok((baked, poster))
 }
 
 /// Encodes a frame's layers: its stack, then what scrolls inside it and what sticks.
@@ -756,7 +805,7 @@ fn bake_layers(
 fn too_large(frame: &ir::Frame, densities: &[u8]) -> bool {
     let size = frame.scroll.as_ref().map_or(frame.bounds, |s| s.content);
     let densest = f32::from(densities.first().copied().unwrap_or(1));
-    size.width.max(size.height) * densest > MAX_IMAGE_SIDE
+    size.width.max(size.height) * densest > f32::from(MAX_IMAGE_SIDE)
 }
 
 /// First 16 hex digits of the SHA-256 of a layer's SVG: stable across bakes and densities.

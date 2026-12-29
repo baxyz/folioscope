@@ -32,8 +32,13 @@ use resvg::{tiny_skia, usvg};
 pub enum RenderError {
     #[error("invalid SVG: {0}")]
     Svg(#[from] usvg::Error),
-    #[error("empty or oversized image")]
+    #[error("empty image")]
     Size,
+    #[error(
+        "an image of {width} x {height} px is too large: WebP stops at {} px a side",
+        MAX_IMAGE_SIDE
+    )]
+    TooLarge { width: u32, height: u32 },
     #[error("cannot encode the image: {0}")]
     Encode(String),
 }
@@ -162,18 +167,44 @@ pub fn svg_size(svg: &str) -> Option<(f32, f32)> {
     Some((size.width(), size.height()))
 }
 
+/// The longest side of an image WebP can hold, in pixels.
+pub const MAX_IMAGE_SIDE: u16 = 16383;
+
 /// Renders an SVG document at `scale` times its size.
 ///
 /// # Errors
 ///
-/// Fails on invalid SVG, or when the scaled image is empty or too large.
+/// Fails on invalid SVG, or when the scaled image is empty or larger than memory can hold.
 pub fn render_pixmap(svg: &str, scale: f32) -> Result<tiny_skia::Pixmap, RenderError> {
+    render(svg, scale, u32::MAX)
+}
+
+/// Renders an SVG document at `scale` times its size, for a layer of a `.folio` folder: an image
+/// WebP can hold.
+///
+/// # Errors
+///
+/// As [`render_pixmap`], and [`RenderError::TooLarge`] for an image with a side over
+/// [`MAX_IMAGE_SIDE`].
+pub(crate) fn render_layer(svg: &str, scale: f32) -> Result<tiny_skia::Pixmap, RenderError> {
+    render(svg, scale, u32::from(MAX_IMAGE_SIDE))
+}
+
+fn render(svg: &str, scale: f32, max_side: u32) -> Result<tiny_skia::Pixmap, RenderError> {
     let tree = parse(svg)?;
     let size = tree
         .size()
         .to_int_size()
         .scale_by(scale)
         .ok_or(RenderError::Size)?;
+    // Checked before the pixels are allocated: the size is the design file's, and four bytes a
+    // pixel of a drawing a million pixels wide would be asked of the machine at once.
+    if size.width().max(size.height()) > max_side {
+        return Err(RenderError::TooLarge {
+            width: size.width(),
+            height: size.height(),
+        });
+    }
     let mut pixmap =
         tiny_skia::Pixmap::new(size.width(), size.height()).ok_or(RenderError::Size)?;
     resvg::render(

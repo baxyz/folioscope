@@ -29,7 +29,8 @@ The `folioscope/vite` plugin takes the same options: `include`, `base`, `cacheDi
 `maxStates`, `fonts` (see the site's Getting started).
 
 The bake reports what it could not do, as warnings: fonts it lacked, frames too large to be an
-image (over 16,383 px at the highest density, the most WebP holds), pages left out for having no
+image (the frame or one of its layers is over 16,383 px at the highest density, the most WebP
+holds; such a frame is left out whole, with no file of its own), pages left out for having no
 flow, components with states left out.
 
 ## Drawing
