@@ -1,0 +1,63 @@
+name: Bug report
+description: A prototype that plays wrong, a bake that fails, a problem with the element or the command line
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you for reporting. An issue is public: attach a design file only if you may publish it.
+        For a vulnerability, use the private report instead (see SECURITY.md).
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened?
+      description: What you did, what you saw, and what you expected. A screenshot or a short recording next to the design tool's own player helps a lot.
+    validations:
+      required: true
+  - type: dropdown
+    id: format
+    attributes:
+      label: Design file format
+      options:
+        - Figma (.fig)
+        - Sketch (.sketch)
+        - Adobe XD (.xd)
+        - Penpot (.penpot)
+        - Not about a format
+    validations:
+      required: true
+  - type: input
+    id: tool
+    attributes:
+      label: Design tool and version that saved the file
+      placeholder: Penpot 2.18, Sketch 101, Figma desktop (December 2026)…
+  - type: dropdown
+    id: path
+    attributes:
+      label: How the file is played
+      options:
+        - A baked .folio (folioscope bake)
+        - A baked .folio (folioscope/vite)
+        - The raw design file, in the browser
+        - The playground on folioscope.baxyz.dev
+        - Not played (the bake or the command line fails)
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Folioscope version
+      placeholder: "1.1.0"
+    validations:
+      required: true
+  - type: input
+    id: browser
+    attributes:
+      label: Browser and operating system
+      placeholder: Firefox 146 on Linux
+  - type: textarea
+    id: output
+    attributes:
+      label: Output
+      description: The output of `folioscope inspect <file>`, the warnings of the bake, or the browser console, if any.
+      render: text

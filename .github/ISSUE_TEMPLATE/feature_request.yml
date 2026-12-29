@@ -1,0 +1,30 @@
+name: Feature request
+description: A prototype feature that is not played yet, or an improvement of the player, the bake or the command line
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        The [Roadmap](https://folioscope.baxyz.dev/roadmap) lists what is left to do and what each feature waits for, often a design file to test with. If yours is there, a file made in the real tool, under a free licence (CC BY 4.0 or CC0), is the best help.
+  - type: textarea
+    id: need
+    attributes:
+      label: What do you need?
+      description: The use case, more than the solution.
+    validations:
+      required: true
+  - type: dropdown
+    id: format
+    attributes:
+      label: Design file format
+      options:
+        - Figma (.fig)
+        - Sketch (.sketch)
+        - Adobe XD (.xd)
+        - Penpot (.penpot)
+        - Every format, or not about a format
+  - type: textarea
+    id: proposal
+    attributes:
+      label: What would it look like?
+      description: An attribute, an option, a command, a behaviour. Optional.
