@@ -77,7 +77,8 @@ pub fn decode(archive: &[u8]) -> Result<PenpotFile, PenpotError> {
             // `<page>.json` is a page; `<page>/<shape>.json` one of its shapes.
             if !rest.contains('/') && is_json(rest) {
                 let page = read_json(&mut zip, name)?;
-                let dir = format!("{prefix}{}/", rest.trim_end_matches(".json"));
+                // `is_json` checked the extension, in any case: five ASCII characters.
+                let dir = format!("{prefix}{}/", &rest[..rest.len() - ".json".len()]);
                 let mut shapes = HashMap::new();
                 // Only the shapes: an archive may also list the folder itself.
                 for shape_name in names.iter().filter(|n| n.starts_with(&dir) && is_json(n)) {
@@ -100,9 +101,8 @@ pub fn decode(archive: &[u8]) -> Result<PenpotFile, PenpotError> {
         let (Some(id), Some(object)) = (entry["id"].as_str(), entry["mediaId"].as_str()) else {
             continue;
         };
-        let stored = names
-            .iter()
-            .find(|n| n.starts_with(&format!("objects/{object}.")) && !is_json(n));
+        let prefix = format!("objects/{object}.");
+        let stored = names.iter().find(|n| n.starts_with(&prefix) && !is_json(n));
         if let Some(stored) = stored {
             let mut bytes = Vec::new();
             zip.by_name(stored)?.read_to_end(&mut bytes)?;
