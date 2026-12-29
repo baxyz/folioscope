@@ -14,6 +14,7 @@ import { fileURLToPath } from "node:url";
 const repo = fileURLToPath(new URL("../", import.meta.url));
 const wasm = join(repo, "packages/folioscope/wasm/folioscope_wasm_bg.wasm");
 
+/** Whether `command` is installed and runs. */
 const has = (command: string) => {
   try {
     execFileSync(command, ["--version"], { stdio: "ignore" });
