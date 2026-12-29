@@ -90,7 +90,7 @@
                 visit</small
               >
               <small v-else
-                >the screens; the player's 11 KB of JavaScript is already on this page</small
+                >the screens; the player's 12 KB of JavaScript is already on this page</small
               >
             </dd>
           </div>

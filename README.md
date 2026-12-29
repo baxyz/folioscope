@@ -69,6 +69,7 @@ release baked plays in every later 1.x player), the options of `folioscope/vite`
 
 [AGPL-3.0-or-later](LICENSE). The design files you play with Folioscope remain yours; the license
 covers the player, not your mockups.
+What that means for your site, commercial or not: [Licence](https://folioscope.baxyz.dev/license).
 
 One folder of this repository is not under that license: the example design the website plays
 (`apps/site/public/examples/`) is its author's, all rights reserved; see
