@@ -339,6 +339,53 @@ fn a_frame_too_large_for_an_image_is_skipped() {
     assert_eq!(report.frames, 1);
 }
 
+/// A frame of an ordinary size may still hold a layer too large to be an image: here, a state of
+/// a component 40,000 px wide. The frame is left out and reported, none of its files is written,
+/// and the rest is baked.
+#[test]
+fn a_frame_with_a_layer_too_large_is_skipped() {
+    use flat::{document, frame, page};
+    use folioscope::ir::{Component, ComponentState, Rect};
+    let bounds = Rect {
+        x: 0.0,
+        y: 0.0,
+        width: 40_000.0,
+        height: 10.0,
+    };
+    let mut wide = frame("Wide", 100.0);
+    wide.components.push(Component {
+        id: "1".to_owned(),
+        name: "Banner".to_owned(),
+        bounds,
+        initial: "a".to_owned(),
+        fixed: false,
+        states: vec![ComponentState {
+            variant: "a".to_owned(),
+            name: "a".to_owned(),
+            bounds,
+            hotspots: Vec::new(),
+            components: Vec::new(),
+        }],
+    });
+    let document = document(vec![page("Page", None, vec![frame("Small", 50.0), wide])]);
+    let mut files = Vec::new();
+    let report = folioscope::bake::folio::bake_into(
+        &document,
+        &mut flat::Flat,
+        &BakeOptions::default(),
+        &mut |path, _| {
+            files.push(path.to_owned());
+            Ok(())
+        },
+    )
+    .unwrap();
+    assert_eq!(report.skipped_frames, ["Wide"]);
+    assert_eq!(report.frames, 1);
+    // The one layer of "Small", at each density or as its SVG, its poster and the index: the
+    // layer "Wide" had already encoded when its component failed is not among them.
+    assert_eq!(report.layers + 2, files.len(), "{files:?}");
+}
+
 /// With a flow somewhere, the pages without one (a component library) are not part of the
 /// prototype; `all_pages` keeps them, and a file with no flow at all keeps everything.
 #[test]

@@ -12,6 +12,18 @@ fn navigation() -> folioscope::figma::FigFile {
     decode(&std::fs::read(path).unwrap()).unwrap()
 }
 
+/// `render` writes a PNG, which WebP's 16,383 px a side does not bound: a long page at twice its
+/// size is drawn whole. Only a layer of a `.folio` folder has to fit in a WebP.
+#[test]
+fn a_png_may_be_longer_than_a_webp() {
+    let svg = r#"<svg xmlns="http://www.w3.org/2000/svg" width="2" height="10000"><rect width="2" height="10000" fill="red"/></svg>"#;
+    let png = folioscope::bake::rasterize(svg, 2.0).unwrap();
+    // A PNG starts with its signature (8 bytes), then the IHDR chunk: its length and name (8
+    // bytes), the width and the height, each on 4 bytes.
+    let side = |at: usize| u32::from_be_bytes(png[at..at + 4].try_into().unwrap());
+    assert_eq!((side(16), side(20)), (4, 20_000));
+}
+
 #[test]
 fn frame_renders_to_svg_and_png() {
     let file = navigation();
