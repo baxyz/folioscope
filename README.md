@@ -57,6 +57,13 @@ playing whatever happens to the design tool that made them.
   [the player](docs/spec/player.md)
 - [Development](docs/development.md): stack, tests, fixtures, publishing
 
+## Contributing
+
+Bug reports, design files to test with and pull requests are welcome: see
+[CONTRIBUTING.md](CONTRIBUTING.md) for the setup, the commands and where to start. Most of what is
+left on the [Roadmap](https://folioscope.baxyz.dev/roadmap) waits for a design file made in the
+real tool: sharing one under a free licence is the quickest way to help.
+
 ## Versions
 
 From 1.0, Folioscope follows [semantic versioning](https://semver.org) for what you build on: the

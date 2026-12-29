@@ -1,7 +1,7 @@
 # Development
 
-How the repository is built, tested and published. Commands are listed in
-[AGENTS.md](../AGENTS.md#commands).
+How the repository is built, tested and published. Setup, commands and the rules for a change are
+in [CONTRIBUTING.md](../CONTRIBUTING.md).
 
 ## Layout
 

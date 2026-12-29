@@ -81,28 +81,10 @@ folioscope/
 
 ## Commands
 
-```bash
-vp install                                  # pnpm install, via Vite+
-vp check                                    # format + lint + typecheck (Oxfmt, Oxlint, tsgo)
-vp run -r test                              # Vitest in every package
-vp run -r build                             # vp pack in every package
-cargo fmt --all --check
-cargo clippy --workspace --all-targets -- -D warnings
-cargo nextest run --workspace --no-tests=pass
-cargo deny check
-pnpm --filter @folioscope/fixtures-tools generate   # rewrite fixtures/ from tools/fixtures
-pnpm --filter @folioscope/site bake-demos            # re-bake the site demos after a fixture or bake change
-pnpm run build                                       # player package, then the site (what Workers Builds runs)
-pnpm --filter @folioscope/site dev                   # the site on http://localhost:4323 (build the player first)
-pnpm --filter folioscope build:wasm                  # WebAssembly bake for folioscope/vite (Rust + wasm-bindgen-cli 0.2.129)
-pnpm --filter folioscope test:e2e                    # bakes a fixture and plays it in Firefox
-pnpm --filter folioscope test:e2e:webkit             # the same in WebKit, Safari's engine
-pnpm --filter folioscope test:budget                 # first frame under 1 s on throttled 4G (Chromium)
-cargo run -p folioscope -- bake <file.fig> <out.folio> [--fonts <file or folder>]
-cargo run -p folioscope -- fonts <folder>        # writes the folioscope-fonts.json manifest
-cargo run -p folioscope -- inspect <file>        # pages, frames, flows and links of any format
-cargo run -p folioscope -- render <file.fig> <node-id> <out.png> [scale]
-```
+Listed in [CONTRIBUTING.md](CONTRIBUTING.md#commands), with what each one needs installed. Before
+a push, run the checks of the side you touched: `vp check`, `vp run -r test`, `cargo fmt --all
+--check`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo nextest run --workspace
+--no-tests=pass`.
 
 ## Releasing
 
