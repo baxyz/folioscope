@@ -93,6 +93,40 @@ pub struct SetRich {
     pub missing: Vec<usize>,
 }
 
+// The measures of a text are numbers of the design file, which can say anything: an infinite
+// width, a size that is not a number. The layout engine asserts that it gets none of these, so
+// each measure is brought back to a value it accepts before it is handed over.
+
+/// A size or a width: zero or more, and finite.
+fn length(value: f32) -> f32 {
+    if value.is_finite() {
+        value.clamp(0.0, MAX_LENGTH)
+    } else {
+        0.0
+    }
+}
+
+/// Larger than any text a frame can show: frames stop at 16,383 px (docs/spec/bake.md).
+const MAX_LENGTH: f32 = 1e6;
+
+/// The space added between characters: finite, positive or negative.
+fn spacing(value: f32) -> f32 {
+    if value.is_finite() {
+        value.clamp(-MAX_LENGTH, MAX_LENGTH)
+    } else {
+        0.0
+    }
+}
+
+/// A font weight, in the range fonts define (1 to 1000); regular when it is not a number.
+fn weight(value: f32) -> f32 {
+    if value.is_nan() {
+        400.0
+    } else {
+        value.clamp(1.0, 1000.0)
+    }
+}
+
 impl Typesetter {
     /// A typesetter that knows the fonts of `library` only: the system's fonts are not loaded,
     /// so a text is laid out the same way on every machine.
@@ -147,15 +181,19 @@ impl Typesetter {
             .layouts
             .ranged_builder(&mut self.fonts, paragraph.text, 1.0, false);
         builder.push_default(StyleProperty::FontFamily(FontFamily::from(family.as_str())));
-        builder.push_default(StyleProperty::FontSize(paragraph.size));
-        builder.push_default(StyleProperty::FontWeight(FontWeight::new(paragraph.weight)));
+        builder.push_default(StyleProperty::FontSize(length(paragraph.size)));
+        builder.push_default(StyleProperty::FontWeight(FontWeight::new(weight(
+            paragraph.weight,
+        ))));
         if paragraph.italic {
             builder.push_default(StyleProperty::FontStyle(FontStyle::Italic));
         }
-        if let Some(height) = paragraph.line_height {
+        if let Some(height) = paragraph.line_height.filter(|h| h.is_finite() && *h > 0.0) {
             builder.push_default(StyleProperty::LineHeight(LineHeight::Absolute(height)));
         }
-        builder.push_default(StyleProperty::LetterSpacing(paragraph.letter_spacing));
+        builder.push_default(StyleProperty::LetterSpacing(spacing(
+            paragraph.letter_spacing,
+        )));
         let mut layout: Layout<()> = builder.build(paragraph.text);
         let alignment = match paragraph.align {
             Align::Left => Alignment::Left,
@@ -165,7 +203,7 @@ impl Typesetter {
         };
         // Applied when the lines are broken, within the width given or the longest line.
         layout.set_alignment(alignment, AlignmentOptions::default());
-        layout.break_all_lines(paragraph.width);
+        layout.break_all_lines(paragraph.width.map(length));
 
         let (width, height) = (layout.width(), layout.height());
         let baseline = layout
@@ -236,29 +274,33 @@ impl Typesetter {
         let mut builder = self
             .rich
             .ranged_builder(&mut self.fonts, rich.text, 1.0, false);
-        if let Some(height) = rich.line_height {
+        if let Some(height) = rich.line_height.filter(|h| h.is_finite() && *h > 0.0) {
             builder.push_default(StyleProperty::LineHeight(LineHeight::Absolute(height)));
         }
         // A run's brush is the index of its span. Text that no span covers keeps this default,
         // an index past the last span, and is skipped when the glyphs are drawn.
         builder.push_default(StyleProperty::Brush(usize::MAX));
         for (i, span) in rich.spans.iter().enumerate() {
-            let range = span.range.clone();
+            // A range is the file's: kept inside the text, and on whole characters.
+            let end = rich
+                .text
+                .floor_char_boundary(span.range.end.min(rich.text.len()));
+            let range = rich.text.floor_char_boundary(span.range.start.min(end))..end;
             let family = families[i].as_deref().unwrap_or(span.family);
             builder.push(
                 StyleProperty::FontFamily(FontFamily::from(family)),
                 range.clone(),
             );
-            builder.push(StyleProperty::FontSize(span.size), range.clone());
+            builder.push(StyleProperty::FontSize(length(span.size)), range.clone());
             builder.push(
-                StyleProperty::FontWeight(FontWeight::new(span.weight)),
+                StyleProperty::FontWeight(FontWeight::new(weight(span.weight))),
                 range.clone(),
             );
             if span.italic {
                 builder.push(StyleProperty::FontStyle(FontStyle::Italic), range.clone());
             }
             builder.push(
-                StyleProperty::LetterSpacing(span.letter_spacing),
+                StyleProperty::LetterSpacing(spacing(span.letter_spacing)),
                 range.clone(),
             );
             builder.push(StyleProperty::Underline(span.underline), range.clone());
@@ -277,7 +319,7 @@ impl Typesetter {
         };
         // Applied when the lines are broken, within the width given or the longest line.
         layout.set_alignment(alignment, AlignmentOptions::default());
-        layout.break_all_lines(rich.width);
+        layout.break_all_lines(rich.width.map(length));
         let mut paths = vec![String::new(); rich.spans.len()];
         let baseline = layout
             .lines()
@@ -454,6 +496,38 @@ mod tests {
             .unwrap();
         // Three lines of 24 px instead of one.
         assert!(bottom(&wrapped) > bottom(&one_line) + 40.0);
+    }
+
+    /// The measures are the design file's: none of them may make the layout engine panic.
+    #[test]
+    fn measures_that_are_not_numbers_are_laid_out_all_the_same() {
+        let mut typesetter = typesetter();
+        for bad in [f32::NAN, f32::INFINITY, f32::NEG_INFINITY, -1.0, f32::MAX] {
+            let _ = typesetter.set(&Paragraph {
+                weight: bad,
+                size: bad,
+                line_height: Some(bad),
+                letter_spacing: bad,
+                ..paragraph("The quick brown fox", Some(bad))
+            });
+            let _ = typesetter.set_rich(&Rich {
+                text: "Déjà vu",
+                spans: vec![Span {
+                    // Past the end of the text, and from the middle of the two bytes of "é".
+                    range: 2..usize::MAX,
+                    family: "Inter",
+                    weight: bad,
+                    italic: false,
+                    size: bad,
+                    letter_spacing: bad,
+                    underline: true,
+                    strikethrough: true,
+                }],
+                line_height: Some(bad),
+                align: Align::Justify,
+                width: Some(bad),
+            });
+        }
     }
 
     #[test]
