@@ -500,12 +500,11 @@ fn figma_parts(
             -f64::from(pad),
         ));
         missing_fonts.extend(svg.missing_fonts.iter().cloned());
-        #[allow(clippy::cast_possible_truncation)] // design coordinates fit in f32
         let turned = (image.a - 1.0).abs() > 1e-6
             || image.b.abs() > 1e-6
             || image.c.abs() > 1e-6
             || (image.d - 1.0).abs() > 1e-6;
-        #[allow(clippy::cast_possible_truncation)]
+        #[allow(clippy::cast_possible_truncation)] // design coordinates fit in f32
         let as_f32 = |m: Matrix| [m.a, m.b, m.c, m.d, m.e, m.f].map(|v| v as f32);
         #[allow(clippy::cast_possible_truncation)]
         parts.push(Part {

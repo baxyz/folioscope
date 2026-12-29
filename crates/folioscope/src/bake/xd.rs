@@ -623,7 +623,7 @@ impl<'f> Svg<'_, 'f> {
                             "lowercase" => text.to_lowercase(),
                             _ => text,
                         };
-                        let font = run.font.as_ref().unwrap_or(&segment["style"]["font"]);
+                        let font = &segment["style"]["font"];
                         let font = if font.is_null() { default_font } else { font };
                         let family = run.family.as_deref().or(font["family"].as_str());
                         let style = run.style.as_deref().or(font["style"].as_str());
@@ -690,7 +690,6 @@ struct Run {
     /// stands.
     family: Option<String>,
     style: Option<String>,
-    font: Option<Value>,
     size: Option<f64>,
     /// In thousandths of an em.
     spacing: f32,
@@ -712,7 +711,6 @@ fn runs(node: &Value) -> Vec<Run> {
             end: total,
             family: None,
             style: None,
-            font: None,
             size: None,
             spacing: 0.0,
             fill: None,
@@ -731,7 +729,6 @@ fn runs(node: &Value) -> Vec<Run> {
                 end,
                 family: style["fontFamily"].as_str().map(str::to_owned),
                 style: style["fontStyle"].as_str().map(str::to_owned),
-                font: None,
                 size: style["fontSize"].as_f64(),
                 #[allow(clippy::cast_possible_truncation)]
                 spacing: style["charSpacing"].as_f64().unwrap_or(0.0) as f32,

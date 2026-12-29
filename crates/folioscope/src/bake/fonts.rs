@@ -11,6 +11,8 @@ use helpers4::font::{
     split_postscript, to_sfnt,
 };
 use helpers4::string::{Pattern, match_glob_ignore_case, parse_pattern};
+use serde::{Deserialize, Serialize};
+use skrifa::FontRef;
 
 /// Whether `family` matches a rule: a glob (`SF Pro*`, case-insensitive) or `/regex/flags`.
 fn pattern_matches(rule: &str, family: &str) -> bool {
@@ -32,8 +34,6 @@ fn compile(source: &str, flags: &str) -> Result<regex_lite::Regex, regex_lite::E
         .dot_matches_new_line(flags.contains('s'))
         .build()
 }
-use serde::{Deserialize, Serialize};
-use skrifa::FontRef;
 
 /// Why a font, or a rule given with it, was refused.
 #[derive(Debug, thiserror::Error)]
