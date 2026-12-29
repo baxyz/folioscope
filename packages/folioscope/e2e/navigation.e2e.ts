@@ -5,8 +5,9 @@
 import assert from "node:assert/strict";
 import { chromium, firefox, webkit } from "playwright";
 import { execFileSync } from "node:child_process";
-import { copyFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { bakeFixtures, serve } from "./serve.ts";
@@ -56,8 +57,13 @@ ${query.get("before") ?? ""}
 const engines = { chromium, firefox, webkit };
 const engine = engines[(process.env.E2E_BROWSER ?? "firefox") as keyof typeof engines];
 const browser = await engine.launch();
+// A profile on disk, as a visitor has: in a private window, which is what `browser` opens, WebKit
+// forgets the Cache API from one page to the next.
+const profile = await engine.launchPersistentContext(mkdtempSync(join(tmpdir(), "folioscope-")), {
+  viewport: { width: 375, height: 812 },
+});
 try {
-  const tab = await browser.newPage({ viewport: { width: 375, height: 812 } });
+  const tab = await profile.newPage();
   const errors: string[] = [];
   tab.on("pageerror", (e) => errors.push(e.message));
   await tab.goto(`${server.origin}/?folio=navigation`);
@@ -671,6 +677,7 @@ try {
 
   assert.deepEqual(errors, []);
 } finally {
+  await profile.close();
   await browser.close();
   server.close();
 }
