@@ -276,6 +276,60 @@ fn a_symbol_that_holds_itself_ends() {
     assert!(markups(&archive).is_some_and(|markups| !markups.is_empty()));
 }
 
+#[test]
+fn symbols_nested_without_end_are_cut_short() {
+    // Two thousand symbols, each holding an instance of the next: none holds itself, so the
+    // guard against loops does not stop the walk, which would run out of stack on the way down.
+    let instance = |symbol: usize| {
+        serde_json::json!({
+            "_class": "symbolInstance",
+            "do_objectID": format!("CHAIN-INSTANCE-{symbol}"),
+            "symbolID": format!("CHAIN-{symbol}"),
+            "name": "Chain",
+            "isVisible": true,
+            "frame": { "x": 0, "y": 0, "width": 40, "height": 40 },
+            "flow": { "destinationArtboardID": "back" },
+            "overrideValues": [],
+        })
+    };
+    let masters: Vec<Value> = (0..2000)
+        .map(|symbol| {
+            serde_json::json!({
+                "_class": "symbolMaster",
+                "do_objectID": format!("CHAIN-MASTER-{symbol}"),
+                "symbolID": format!("CHAIN-{symbol}"),
+                "name": "Chain",
+                "isVisible": true,
+                "frame": { "x": 0, "y": 0, "width": 40, "height": 40 },
+                "layers": [instance(symbol + 1)],
+            })
+        })
+        .collect();
+    let mut artboards = 0;
+    let archive = rewrite(
+        &fixture("sketch/navigation.sketch"),
+        false,
+        &mut |name, json| {
+            if !name.starts_with("pages/") {
+                return;
+            }
+            let Some(layers) = json.get_mut("layers").and_then(Value::as_array_mut) else {
+                return;
+            };
+            for artboard in layers.iter_mut().filter(|l| l["_class"] == "artboard") {
+                if let Some(inner) = artboard.get_mut("layers").and_then(Value::as_array_mut) {
+                    inner.push(instance(0));
+                    artboards += 1;
+                }
+            }
+            layers.extend(masters.iter().cloned());
+        },
+    );
+    assert!(artboards > 0, "the fixture has no artboard");
+    assert!(summarize(&archive).is_ok());
+    assert!(markups(&archive).is_some_and(|markups| !markups.is_empty()));
+}
+
 /// A field of a Kiwi object, to change it.
 fn field<'v>(value: &'v mut Kiwi, name: &str) -> Option<&'v mut Kiwi> {
     match value {
@@ -349,6 +403,49 @@ fn nodes_nested_without_end_are_cut_short() {
         *field(field(&mut copy, "parentIndex").unwrap(), "guid").unwrap() = parent;
         parent = guid;
         nodes.push(copy);
+    }
+    reads_and_draws(&file);
+}
+
+#[test]
+fn components_nested_without_end_are_cut_short() {
+    let mut file = figma::decode(&fixture("figma/instances.fig")).unwrap();
+    // Two thousand components, each holding an instance of the next: none holds itself, so the
+    // guard against loops does not stop the walk, which would run out of stack on the way down.
+    let Some(Kiwi::Array(nodes)) = field(&mut file.message, "nodeChanges") else {
+        panic!("the fixture has no nodes");
+    };
+    let (instance, symbol) = nodes
+        .iter()
+        .find_map(|node| Some((node.clone(), instance_symbol(node)?)))
+        .expect("the fixture has an instance");
+    let component = nodes
+        .iter()
+        .find(|node| node.get("guid").and_then(node_id) == Some(symbol))
+        .expect("the instance has its component")
+        .clone();
+    let mut next = nodes
+        .iter()
+        .filter_map(|node| node.get("guid").and_then(node_id))
+        .map(|id| id.local)
+        .max()
+        .unwrap_or(0);
+    let mut renamed = |node: &mut Kiwi| {
+        next += 1;
+        *field(field(node, "guid").unwrap(), "localID").unwrap() = Kiwi::Uint(next);
+        node.get("guid").unwrap().clone()
+    };
+    let mut parent = component.get("guid").unwrap().clone();
+    for _ in 0..2000 {
+        let mut inner = component.clone();
+        let inner_guid = renamed(&mut inner);
+        let mut link = instance.clone();
+        renamed(&mut link);
+        *field(field(&mut link, "parentIndex").unwrap(), "guid").unwrap() = parent;
+        *field(field(&mut link, "symbolData").unwrap(), "symbolID").unwrap() = inner_guid.clone();
+        parent = inner_guid;
+        nodes.push(inner);
+        nodes.push(link);
     }
     reads_and_draws(&file);
 }

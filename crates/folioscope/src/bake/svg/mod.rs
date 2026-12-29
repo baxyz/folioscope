@@ -11,6 +11,7 @@ use std::borrow::Cow;
 use std::collections::{BTreeSet, HashMap, HashSet};
 use std::fmt::Write;
 
+use crate::MAX_WALK_DEPTH;
 use crate::figma::instance::{Overrides, instance_symbol};
 use crate::figma::tree::{Node, NodeId, Tree, node_id};
 use crate::kiwi::Value;
@@ -246,6 +247,7 @@ fn state_context<'t, 'a>(
         resized: HashMap::new(),
         relaid: HashSet::new(),
         backdrop: Backdrop::default(),
+        depth: 0,
     };
     if shows == Some(variant) {
         // The variant shown: Figma stored its layout, but a file written by another tool may
@@ -473,6 +475,7 @@ fn render_padded<'t>(
             root: Some(node.id),
             ..Backdrop::default()
         },
+        depth: 0,
     };
     ctx.node(node, true);
     svg_padded(&ctx, size, pad)
@@ -568,6 +571,8 @@ struct Ctx<'t, 'a> {
     relaid: HashSet<NodeId>,
     /// What background blurs need: see [`Backdrop`].
     backdrop: Backdrop,
+    /// How many nodes down the walk is, instances entered: see [`MAX_WALK_DEPTH`].
+    depth: usize,
 }
 
 /// A background blur shows what is drawn behind its node, blurred, inside the node's outline. SVG
@@ -765,8 +770,11 @@ impl Ctx<'_, '_> {
         let own = size(&resolved);
         match node.kind {
             "TEXT" => self.fit_text(node, &resolved, stored_wins).unwrap_or(own),
-            "FRAME" | "SYMBOL" => {
+            // A frame too deep to be drawn keeps the size the file gives it.
+            "FRAME" | "SYMBOL" if self.depth < MAX_WALK_DEPTH => {
+                self.depth += 1;
                 let fitted = self.fit_stack(node.id, &resolved, stored_wins);
+                self.depth -= 1;
                 if (fitted.0 - own.0).abs() > 0.5 || (fitted.1 - own.1).abs() > 0.5 {
                     self.resized.insert(node.id, fitted);
                 }
@@ -865,8 +873,19 @@ impl Ctx<'_, '_> {
     }
 
     /// Draws `node` and its descendants into `body`. `root` is true for the node the document is
-    /// made from: it is drawn at the origin, whatever its own transform.
+    /// made from: it is drawn at the origin, whatever its own transform. A node deeper than
+    /// [`MAX_WALK_DEPTH`] is left out.
     fn node(&mut self, node: &Node<'_>, root: bool) {
+        if self.depth == MAX_WALK_DEPTH {
+            return;
+        }
+        self.depth += 1;
+        self.draw_node(node, root);
+        self.depth -= 1;
+    }
+
+    /// What [`Ctx::node`] does once it knows the node is not too deep.
+    fn draw_node(&mut self, node: &Node<'_>, root: bool) {
         let resolved = self.resolve(node);
         let node = &Node {
             id: node.id,
@@ -1003,6 +1022,7 @@ impl Ctx<'_, '_> {
                 stop_at: Some(node.id),
                 ..Backdrop::default()
             },
+            depth: self.depth,
         };
         behind.node(root, true);
         let Some(to_node) = self.backdrop.matrices.last().and_then(|m| m.invert()) else {

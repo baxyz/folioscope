@@ -22,6 +22,12 @@ use std::io::{Cursor, Read};
 /// trees of `.sketch` and `.xd` are bounded by the JSON parser, which refuses deeper nesting.
 pub(crate) const MAX_DEPTH: usize = 64;
 
+/// How deep a walk goes once it also enters instances (`.fig`) and symbols (`.sketch`): an
+/// instance holds no node of its own, so a walk continues in its component, which may hold
+/// instances of other components. A thousand components, each holding an instance of the next,
+/// would take a walk a thousand trees down. What is deeper than this is left out.
+pub(crate) const MAX_WALK_DEPTH: usize = 128;
+
 /// Version of the IR schema, written into every baked `.folio` so players can refuse
 /// incompatible files.
 pub const IR_VERSION: u32 = 1;
