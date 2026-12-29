@@ -386,6 +386,29 @@ fn a_frame_with_a_layer_too_large_is_skipped() {
     assert_eq!(report.layers + 2, files.len(), "{files:?}");
 }
 
+/// A flow that starts on a frame the bake left out is left out with it: the player opens a flow
+/// on its start, and would have none. The page's other flow stays.
+#[test]
+fn a_flow_that_starts_on_a_frame_left_out_goes_with_it() {
+    use flat::{document, frame, page};
+    use folioscope::ir::Flow;
+    let mut page = page(
+        "Page",
+        Some("Small"),
+        vec![frame("Small", 50.0), frame("Wide", 40_000.0)],
+    );
+    page.flows.push(Flow {
+        name: "Wide flow".to_owned(),
+        description: String::new(),
+        start: "Wide".to_owned(),
+    });
+    let (report, index) = bake_flat(&document(vec![page]), &BakeOptions::default());
+    assert_eq!(report.skipped_frames, ["Wide"]);
+    let flows = index["pages"][0]["flows"].as_array().unwrap();
+    assert_eq!(flows.len(), 1, "{flows:?}");
+    assert_eq!(flows[0]["start"], "Small");
+}
+
 /// With a flow somewhere, the pages without one (a component library) are not part of the
 /// prototype; `all_pages` keeps them, and a file with no flow at all keeps everything.
 #[test]
