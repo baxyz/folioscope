@@ -84,18 +84,41 @@ pub struct Transition {
     pub easing: Option<String>,
 }
 
+/// A string of a design file, for a line of a report: its control characters are written as
+/// escapes (`\u{1b}`). Printed as it is, a file could move the cursor, recolour the terminal or
+/// forge a line of the report it is named in. Names are printed quoted (`{:?}`), which escapes
+/// them too; this is for what is printed bare: ids, kinds, triggers.
+#[must_use]
+pub fn printable(text: &str) -> impl fmt::Display + '_ {
+    struct Printable<'a>(&'a str);
+    impl fmt::Display for Printable<'_> {
+        fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+            use fmt::Write;
+            for c in self.0.chars() {
+                if c.is_control() {
+                    write!(f, "{}", c.escape_default())?;
+                } else {
+                    f.write_char(c)?;
+                }
+            }
+            Ok(())
+        }
+    }
+    Printable(text)
+}
+
 impl fmt::Display for Summary {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        writeln!(f, "{}", self.format)?;
+        writeln!(f, "{}", printable(&self.format))?;
         for page in &self.pages {
-            writeln!(f, "page {:?} ({})", page.name, page.id)?;
+            writeln!(f, "page {:?} ({})", page.name, printable(&page.id))?;
             for frame in &page.frames {
                 write!(
                     f,
                     "  {} {:?} ({}) {}x{} at {},{}",
-                    frame.kind.to_lowercase(),
+                    printable(&frame.kind.to_lowercase()),
                     frame.name,
-                    frame.id,
+                    printable(&frame.id),
                     frame.width,
                     frame.height,
                     frame.x,
@@ -104,7 +127,7 @@ impl fmt::Display for Summary {
                 if let Some(flow) = &frame.flow {
                     write!(f, ", starts flow {:?}", flow.name)?;
                     if !flow.description.is_empty() {
-                        write!(f, " ({})", flow.description)?;
+                        write!(f, " ({})", printable(&flow.description))?;
                     }
                 }
                 writeln!(f)?;
@@ -112,7 +135,9 @@ impl fmt::Display for Summary {
                     write!(
                         f,
                         "    {:?} ({}) {}",
-                        interaction.source_name, interaction.source, interaction.trigger
+                        interaction.source_name,
+                        printable(&interaction.source),
+                        printable(&interaction.trigger)
                     )?;
                     if let Some(timeout) = interaction.timeout {
                         write!(f, " {}ms", (timeout * 1000.0).round())?;
@@ -141,17 +166,18 @@ impl fmt::Display for Action {
             } => {
                 write!(
                     f,
-                    "{} {:?} ({target})",
-                    navigation.to_lowercase(),
-                    target_name.as_deref().unwrap_or("?")
+                    "{} {:?} ({})",
+                    printable(&navigation.to_lowercase()),
+                    target_name.as_deref().unwrap_or("?"),
+                    printable(target)
                 )?;
                 if let Some(t) = transition {
-                    write!(f, " with {}", t.kind)?;
+                    write!(f, " with {}", printable(&t.kind))?;
                     if t.duration > 0.0 {
                         write!(f, " {}ms", (t.duration * 1000.0).round())?;
                     }
                     if let Some(easing) = &t.easing {
-                        write!(f, " {easing}")?;
+                        write!(f, " {}", printable(easing))?;
                     }
                 }
                 Ok(())
@@ -159,7 +185,7 @@ impl fmt::Display for Action {
             Action::Back => f.write_str("back"),
             Action::Close => f.write_str("close overlay"),
             Action::Url(url) => write!(f, "open {url:?}"),
-            Action::Unsupported(kind) => write!(f, "unsupported {kind}"),
+            Action::Unsupported(kind) => write!(f, "unsupported {}", printable(kind)),
         }
     }
 }
