@@ -3,7 +3,7 @@
 // by the file's hash (Cache API), so a second visit skips the bake.
 import { createFileStore, sha256Hex } from "helpers4/browser";
 import { fetchOrThrow } from "helpers4/fetch";
-import { fontFaces, needed } from "./fonts.ts";
+import { fontFaces, manifestFaces, needed } from "./fonts.ts";
 import type { BakeMessage, BakeRequest, FontDeclaration } from "./index.ts";
 
 /** What wasm/folioscope_wasm.js exports: the glue wasm-bindgen generates for folioscope-wasm. */
@@ -23,7 +23,7 @@ interface Glue {
  * Part of every cache entry's address. Raise it when the bake's output changes for the same
  * input, so entries stored by an earlier version are not read back.
  */
-const CACHE_VERSION = "6";
+const CACHE_VERSION = "7";
 const store = createFileStore("folioscope");
 /** The name under which a cache entry keeps the fonts the bake lacked, next to the files. */
 const MISSING_FONTS = "missing-fonts.json";
@@ -95,7 +95,9 @@ async function bake({ url, density, fonts: declared }: BakeRequest): Promise<voi
     await sha256Hex(new TextEncoder().encode(JSON.stringify(declarations)), 16),
   ].join("/");
 
-  const stored = await store.get(key, CACHE_VERSION);
+  // The cache only saves time. A browser that refuses it (private browsing, no room left) still
+  // gets its bake, here and where the result is stored below.
+  const stored = await store.get(key, CACHE_VERSION).catch(() => undefined);
   if (stored) {
     post({ type: "progress", value: "cache" });
     const { [MISSING_FONTS]: missing, ...layers } = stored;
@@ -112,11 +114,11 @@ async function bake({ url, density, fonts: declared }: BakeRequest): Promise<voi
   await glue.default({
     module_or_path: new URL("../../wasm/folioscope_wasm_bg.wasm", import.meta.url),
   });
+  if (declared.length) post({ type: "progress", value: "fonts" });
   // Only the fonts the design's text uses are fetched.
   const used = glue.families(source);
   const expanded = await expand(declared);
   const loaded = await loadFonts(expanded.fonts.filter((font) => needed(font, used)));
-  if (declared.length) post({ type: "progress", value: "fonts" });
   post({ type: "progress", value: "bake" });
   const result = glue.bake(
     source,
@@ -127,23 +129,19 @@ async function bake({ url, density, fonts: declared }: BakeRequest): Promise<voi
   );
   const files = [...result.files];
   const missingFonts = [...expanded.failed, ...loaded.failed, ...result.missingFonts];
-  await store.put(
-    key,
-    {
-      ...Object.fromEntries(files.map(([path, bytes]) => [path, bytes as Uint8Array<ArrayBuffer>])),
-      [MISSING_FONTS]: JSON.stringify(missingFonts),
-    },
-    CACHE_VERSION,
-  );
+  await store
+    .put(
+      key,
+      {
+        ...Object.fromEntries(
+          files.map(([path, bytes]) => [path, bytes as Uint8Array<ArrayBuffer>]),
+        ),
+        [MISSING_FONTS]: JSON.stringify(missingFonts),
+      },
+      CACHE_VERSION,
+    )
+    .catch(() => undefined);
   return done(files, missingFonts);
-}
-
-/** One face of a `folioscope-fonts.json` manifest, as `folioscope fonts` writes it. */
-interface ManifestFace {
-  family: string;
-  weight: [number, number];
-  italic: boolean;
-  source: string;
 }
 
 /**
@@ -156,23 +154,15 @@ async function expand(declared: FontDeclaration[]) {
   const failed: string[] = [];
   for (const font of declared) {
     if (font.base) {
-      const manifest = new URL("folioscope-fonts.json", font.base);
+      const manifest = new URL("folioscope-fonts.json", font.base).href;
       const faces = await fetchOrThrow(manifest)
-        .then((r) => r.json() as Promise<ManifestFace[]>)
+        .then(async (r) => manifestFaces(await r.json(), manifest, font.match))
         .catch(() => undefined);
       if (!faces) {
-        failed.push(`${manifest.href} (not reachable)`);
+        failed.push(`${manifest} (not reachable, or not a font manifest)`);
         continue;
       }
-      for (const face of faces) {
-        fonts.push({
-          url: new URL(face.source, manifest).href,
-          family: face.family,
-          match: font.match,
-          weight: face.weight[0] === face.weight[1] ? face.weight[0] : undefined,
-          italic: face.italic,
-        });
-      }
+      fonts.push(...faces);
     } else if (font.css) {
       const sheet = await fetchOrThrow(font.css)
         .then((r) => r.text())
