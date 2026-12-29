@@ -33,6 +33,8 @@ pub fn to_ir(file: &FigFile) -> Document {
     }
 }
 
+/// One page: a `CANVAS` node. Its frames are its direct children that are frames, components,
+/// component sets or instances.
 fn page(tree: &Tree<'_>, canvas: &Node<'_>) -> Page {
     let tops: Vec<&Node<'_>> = tree
         .children(canvas.id)
@@ -109,7 +111,8 @@ fn page(tree: &Tree<'_>, canvas: &Node<'_>) -> Page {
     }
 }
 
-/// How deep interactive components nest inside each other's states.
+/// How deep interactive components nest inside each other's states. One nested deeper is
+/// walked as a plain instance, in the variant it starts on.
 const MAX_NESTING: u8 = 3;
 
 /// Hotspots and interactive components of one frame.
@@ -152,7 +155,7 @@ impl<'t, 'a> Walk<'t, 'a> {
         path: &mut Vec<String>,
         in_state: u8,
     ) {
-        // Inside instances, the node as the instances above it show it.
+        // Inside an instance, a node has the fields the instances above it give it.
         let resolved = self.overrides.resolve(node);
         let node = &Node {
             id: node.id,
@@ -163,7 +166,8 @@ impl<'t, 'a> Walk<'t, 'a> {
         if matches!(node.value.get("visible"), Some(Value::Bool(false))) {
             return;
         }
-        // A component walked inside itself would never end.
+        // An instance of a component the walk is already inside is not entered: a component
+        // that holds itself would never end.
         let symbol = symbol_of(node)
             .filter(|&id| !self.overrides.inside(id))
             .and_then(|id| self.tree.get(id));
@@ -202,7 +206,8 @@ impl<'t, 'a> Walk<'t, 'a> {
         }
         let children: Vec<&Node<'a>> = self.tree.children(source).collect();
         // A frame inside the screen whose content scrolls: its children are walked in its
-        // content's coordinates, and their hotspots scroll with it. One level of them.
+        // content's coordinates, and their hotspots scroll with it. Only the outermost one
+        // scrolls: one inside it, or inside a component's state, is walked as a plain frame.
         let inner = (node.kind == "FRAME" && !top && self.scroller.is_none() && in_state == 0)
             .then(|| scroll(self.tree, node))
             .flatten();
@@ -251,7 +256,8 @@ impl<'t, 'a> Walk<'t, 'a> {
         let mut states: Vec<ComponentState> = Vec::new();
         let mut queue = vec![symbol.id];
         while let Some(variant) = queue.pop() {
-            // Every reachable variant, each once: the bake decides how many it draws (docs/spec/folio.md).
+            // Every reachable variant, each once: the bake decides how many it draws
+            // (docs/spec/folio.md).
             if states.iter().any(|s| s.variant == variant.to_string()) {
                 continue;
             }
@@ -460,6 +466,7 @@ fn resolve_scroll_targets(tree: &Tree<'_>, frame: &Node<'_>, hotspots: &mut [Hot
     }
 }
 
+/// The bounds of `node` and of every node under it, in the frame's coordinates, by node id.
 fn node_bounds(
     tree: &Tree<'_>,
     node: &Node<'_>,
@@ -680,6 +687,8 @@ fn spring(mass: f32, stiffness: f32, damping: f32) -> Easing {
     }
 }
 
+/// Seconds, as Figma stores durations and delays, in whole milliseconds; 0 when absent or
+/// negative.
 #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
 fn seconds_to_ms(seconds: Option<&Value>) -> u32 {
     seconds

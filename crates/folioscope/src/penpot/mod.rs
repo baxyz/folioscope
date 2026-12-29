@@ -16,6 +16,7 @@ use crate::summary::{Action, Flow, Frame, Interaction, Page, Summary, Transition
 /// The root frame of every page, parent of its top-level shapes.
 pub(crate) const ROOT: &str = "00000000-0000-0000-0000-000000000000";
 
+/// Why a `.penpot` could not be decoded.
 #[derive(Debug, thiserror::Error)]
 pub enum PenpotError {
     #[error("not a ZIP archive: {0}")]
@@ -39,9 +40,13 @@ pub struct PenpotFile {
     pub media: HashMap<String, Vec<u8>>,
 }
 
+/// One page of a `.penpot` export.
 #[derive(Debug)]
 pub struct PenpotPage {
+    /// The page's own JSON: its id, name, index and flows.
     pub page: Value,
+    /// Every shape of the page, by id. A shape lists its children by id (`shapes`); the shape
+    /// with the all-zero id is the page's root. [`decode`] makes sure those lists form a tree.
     pub shapes: HashMap<String, Value>,
 }
 
@@ -116,7 +121,8 @@ const MAX_DEPTH: usize = 64;
 
 /// Makes a page's shapes a tree, whatever the file says. A shape lists its children by id
 /// (`shapes`): one listed a second time (by itself, by one of its own descendants, by another
-/// parent) or deeper than [`MAX_DEPTH`] is taken out of that list, so every walk ends.
+/// parent) or deeper than [`MAX_DEPTH`](crate::MAX_DEPTH) is taken out of that list, so every walk
+/// ends.
 fn untangle(shapes: &mut HashMap<String, Value>) {
     let listed: HashSet<String> = shapes
         .values()
@@ -259,6 +265,8 @@ fn collect_interactions(
     }
 }
 
+/// One interaction of `shape`, with Penpot's names for triggers and actions translated to the
+/// summary's where they have an equivalent.
 fn to_interaction(shape: &Value, interaction: &Value, names: &HashMap<&str, &str>) -> Interaction {
     let trigger = match interaction["eventType"].as_str().unwrap_or("") {
         "click" => "ON_CLICK",

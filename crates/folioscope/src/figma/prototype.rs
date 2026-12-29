@@ -7,6 +7,7 @@ use crate::figma::tree::{Node, Tree, node_id};
 use crate::kiwi::Value;
 use crate::summary::{Action, Flow, Frame, Interaction, Page, Summary, Transition};
 
+/// Appends the interactions of `node`, then those of every node under it, in layer order.
 fn collect_interactions<'a>(tree: &Tree<'a>, node: &Node<'a>, out: &mut Vec<Interaction>) {
     for interaction in node
         .value
@@ -22,7 +23,8 @@ fn collect_interactions<'a>(tree: &Tree<'a>, node: &Node<'a>, out: &mut Vec<Inte
             .iter()
             .filter_map(|a| to_action(a, tree))
             .collect();
-        // Migrated legacy links keep an empty placeholder when the node had no connection.
+        // A file converted from Figma's older link format keeps an interaction with no action
+        // on the nodes that had no link: there is nothing to report for it.
         if actions.is_empty() {
             continue;
         }

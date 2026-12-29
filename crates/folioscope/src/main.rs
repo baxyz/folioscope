@@ -1,5 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+//! The `folioscope` command-line tool: `inspect`, `render`, `bake` and `fonts`. A thin layer over
+//! the library: it reads the arguments and the files, calls the library, and prints its report.
+//! Arguments are parsed by hand: the tool has no dependency beyond the library's.
+
 use std::io::Write;
 use std::path::Path;
 use std::process::ExitCode;
@@ -64,6 +68,7 @@ fn load(path: &str) -> Result<figma::FigFile, String> {
     figma::decode(&bytes).map_err(|e| format!("{path}: {e}"))
 }
 
+/// `folioscope inspect`: prints the summary of a design file of any format.
 fn inspect(path: &str) -> Result<(), String> {
     let bytes = std::fs::read(path).map_err(|e| format!("cannot read {path}: {e}"))?;
     let summary = folioscope::summarize(&bytes).map_err(|e| format!("{path}: {e}"))?;
@@ -91,6 +96,8 @@ fn render_args<'a>(args: &[&'a str]) -> Result<(&'a str, Vec<&'a str>), String> 
     }
 }
 
+/// `folioscope render`: draws one node of a `.fig` as a PNG at `out`, and as an SVG at the same
+/// path with the `.svg` extension. A way to look at what the bake draws for a node.
 fn render(path: &str, node: &str, out: &str, scale: &str, fonts: &[&str]) -> Result<(), String> {
     let file = load(path)?;
     let tree = Tree::new(&file);
@@ -180,6 +187,7 @@ fn bake_args<'a>(args: &[&'a str]) -> Result<(&'a str, &'a str, BakeArgs), Strin
                     _ => hints.italic = Some(true),
                 }
             }
+            // `-o <out>` reads like `<out>` alone.
             "-o" => {}
             _ if arg.starts_with('-') => return Err(usage()),
             _ => positional.push(arg),
@@ -191,6 +199,7 @@ fn bake_args<'a>(args: &[&'a str]) -> Result<(&'a str, &'a str, BakeArgs), Strin
     }
 }
 
+/// The options of `folioscope bake`: the configuration file's, overridden by the flags.
 struct BakeArgs {
     avif: bool,
     svg: bool,
@@ -307,6 +316,8 @@ impl Config {
 /// The configuration file `folioscope bake` reads in the current folder.
 const CONFIG_FILE: &str = "folioscope.config.json";
 
+/// `folioscope bake`: writes the `.folio` folder `out`, then prints what it holds and what the
+/// bake left out.
 fn bake(path: &str, out: &str, args: &BakeArgs) -> Result<(), String> {
     let bytes = std::fs::read(path).map_err(|e| format!("cannot read {path}: {e}"))?;
     let mut fonts = FontLibrary::default();
@@ -450,7 +461,7 @@ mod tests {
             (hints.matches.as_slice(), hints.weight),
             (&["/^SF Pro/i".to_owned()][..], Some(500.0))
         );
-        // An unknown option is a mistake, not ignored.
+        // An unknown option is a mistake, not ignored; so is a value the flag would refuse.
         std::fs::write(&path, r#"{ "colour": true }"#).unwrap();
         assert!(bake_args(&args).is_err());
         std::fs::remove_dir_all(&dir).unwrap();

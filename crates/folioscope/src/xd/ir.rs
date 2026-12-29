@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-//! `.xd` → IR v1 (docs/spec/folio.md): artboards as frames, the home artboard as the flow's start, and
-//! every node with an interaction as a hotspot. See `docs/format-xd.md`.
+//! `.xd` → IR v1 (docs/spec/folio.md): artboards as frames, the home artboard as the flow's
+//! start, and every node with an interaction as a hotspot. See `docs/format-xd.md`.
 
 use std::collections::{HashMap, HashSet};
 
@@ -134,6 +134,8 @@ pub(crate) struct Entry {
     pub viewport_height: Option<f32>,
 }
 
+/// The artboards of the file, in the manifest's order: the children of its `artwork` entry
+/// whose path starts with `artboard-`.
 pub(crate) fn artboard_entries(file: &XdFile) -> Vec<Entry> {
     file.manifest["children"]
         .as_array()
@@ -180,7 +182,9 @@ fn home(file: &XdFile, entries: &[Entry]) -> Option<String> {
         .map(|e| e.id.clone())
 }
 
-/// Walks a node; `parent` takes its coordinates to the canvas'.
+/// Walks a node; `parent` takes its coordinates to the canvas', `origin` is the artboard's
+/// corner on the canvas, and `all` holds the file's interactions by node id. `seen` lists the
+/// nodes that already have a hotspot, so an id the tree repeats gives one.
 fn collect(
     node: &Value,
     parent: Matrix,
@@ -241,7 +245,8 @@ fn trigger(interaction: &Value) -> Trigger {
             delay_ms: millis(&interaction["properties"]["delay"]),
         },
         "drag" => Trigger::Drag,
-        // Which keys is not read yet: an .xd file with one would show where XD keeps them.
+        // The keys themselves are not read: no file at hand shows where XD stores them. An
+        // `.xd` with a keyboard trigger would settle it.
         "keys-gamepad" => Trigger::Other {
             name: "keys-gamepad".to_owned(),
         },

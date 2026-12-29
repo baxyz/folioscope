@@ -13,6 +13,7 @@ use serde_json::Value;
 
 use crate::summary::{Action, Flow, Frame, Interaction, Page, Summary, Transition};
 
+/// Why a `.sketch` could not be decoded.
 #[derive(Debug, thiserror::Error)]
 pub enum SketchError {
     #[error("not a ZIP archive: {0}")]
@@ -134,7 +135,8 @@ pub fn summarize(file: &SketchFile) -> Summary {
     }
 }
 
-/// Every layer with a `flow` is a link, clicked or tapped: hotspots, and any other layer.
+/// Appends the links of `layer` and of the layers under it. Any layer with a `flow` is a link,
+/// followed on a click or a tap: Sketch's hotspot layers, and any other layer.
 fn collect_interactions(
     layer: &Value,
     artboards: &HashMap<&str, &str>,
@@ -144,7 +146,9 @@ fn collect_interactions(
         let destination = flow["destinationArtboardID"].as_str().unwrap_or("");
         let action = match destination {
             "back" => Action::Back,
-            // Links inside a symbol that follow the instance's own target.
+            // A link inside a symbol that goes wherever its instance's own link goes. The
+            // summary shows it as `unsupported automatic`; the IR leaves it to the instance
+            // (`ir.rs`).
             "automatic" => Action::Unsupported("automatic".to_owned()),
             target => Action::Node {
                 navigation: "NAVIGATE".to_owned(),

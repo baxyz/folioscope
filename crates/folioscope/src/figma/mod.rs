@@ -15,9 +15,12 @@ use helpers4::bytes::{Endian, read_u32};
 
 use crate::kiwi::{KiwiError, Schema, Value};
 
+/// The bytes a zstd frame starts with.
 const ZSTD_MAGIC: [u8; 4] = [0x28, 0xb5, 0x2f, 0xfd];
+/// `canvas.fig` opens with eight ASCII characters naming the kind of file: `fig-kiwi`.
 const PRELUDE_LEN: usize = 8;
 
+/// Why a `.fig` could not be decoded.
 #[derive(Debug, thiserror::Error)]
 pub enum FigError {
     #[error("not a ZIP archive: {0}")]
@@ -75,7 +78,9 @@ pub fn decode(archive: &[u8]) -> Result<FigFile, FigError> {
     Ok(file)
 }
 
-/// Decodes the `canvas.fig` entry of a `.fig` archive.
+/// Decodes the `canvas.fig` entry of a `.fig` archive: the prelude, a little-endian `u32`
+/// version, then chunks, each a `u32` length followed by that many compressed bytes. The first
+/// chunk is the Kiwi schema, the second the message it describes; later chunks are not read.
 ///
 /// # Errors
 ///

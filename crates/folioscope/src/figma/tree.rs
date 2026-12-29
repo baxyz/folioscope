@@ -8,6 +8,8 @@ use std::fmt;
 use crate::figma::FigFile;
 use crate::kiwi::Value;
 
+/// A node's GUID: the editing session that created it and a counter within that session,
+/// written `session:local` (`12:34`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct NodeId {
     pub session: u32,
@@ -42,6 +44,8 @@ pub struct Node<'a> {
     pub value: &'a Value,
 }
 
+/// The nodes of a file that are not removed, and each node's children, found from the
+/// `parentIndex` every node carries (a `.fig` stores a flat list, not a tree).
 pub struct Tree<'a> {
     file: &'a FigFile,
     nodes: HashMap<NodeId, Node<'a>>,
@@ -102,10 +106,12 @@ impl<'a> Tree<'a> {
         self.nodes.get(&id)
     }
 
+    /// Every node, in no particular order.
     pub fn nodes(&self) -> impl Iterator<Item = &Node<'a>> {
         self.nodes.values()
     }
 
+    /// The children of `id` in layer order, the bottom one first.
     pub fn children(&self, id: NodeId) -> impl Iterator<Item = &Node<'a>> {
         self.children
             .get(&id)

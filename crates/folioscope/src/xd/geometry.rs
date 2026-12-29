@@ -104,7 +104,8 @@ fn text_box(node: &Value) -> Rect {
             frame["height"].as_f64().unwrap_or(0.0),
         );
     }
-    // Point text has no size of its own: estimate it from the font size and the lines.
+    // Point text has no size of its own: estimate it from the font size and the lines, at
+    // 0.55 em a character and 1.2 em a line (rough figures for Latin text).
     let size = node["style"]["font"]["size"].as_f64().unwrap_or(12.0);
     let chars = node["text"]["rawText"].as_str().map_or(0, |t| {
         t.lines().map(|l| l.chars().count()).max().unwrap_or(0)
@@ -122,7 +123,8 @@ fn text_box(node: &Value) -> Rect {
 }
 
 /// The box around the coordinates of path data. XD writes absolute `M`, `L`, `C` and `Z`; the
-/// path is normalized first, so any other command is covered too.
+/// path is normalized first (absolute coordinates, six decimals kept), so any other command is
+/// covered too.
 fn path_box(d: &str) -> Option<Rect> {
     let absolute = transform_path(d, Matrix::IDENTITY, 6).ok()?;
     let mut points = Vec::new();
