@@ -24,20 +24,15 @@ const USAGE: &str = "usage:
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let args: Vec<&str> = args.iter().map(String::as_str).collect();
-    let result = match args.as_slice() {
-        ["inspect", path] => inspect(path),
+    let result: Result<(), Failure> = match args.as_slice() {
+        ["inspect", path] => inspect(path).map_err(Failure::from),
         ["render", path, node, out, rest @ ..] => {
-            render_args(rest).and_then(|(scale, fonts)| render(path, node, out, scale, &fonts))
+            render_args(rest).and_then(|(scale, fonts)| Ok(render(path, node, out, scale, &fonts)?))
         }
-        ["bake", rest @ ..] => match bake_args(rest) {
-            Ok((path, out, options)) => bake(path, out, &options),
-            Err(message) if message == USAGE => {
-                eprintln!("{USAGE}");
-                return ExitCode::from(2);
-            }
-            Err(message) => Err(message),
-        },
-        ["fonts", folder] => fonts(folder),
+        ["bake", rest @ ..] => {
+            bake_args(rest).and_then(|(path, out, options)| Ok(bake(path, out, &options)?))
+        }
+        ["fonts", folder] => fonts(folder).map_err(Failure::from),
         ["--help" | "-h"] => {
             println!("{USAGE}");
             Ok(())
@@ -50,20 +45,38 @@ fn main() -> ExitCode {
             );
             Ok(())
         }
-        _ => {
-            eprintln!("{USAGE}");
-            return ExitCode::from(2);
-        }
+        _ => Err(Failure::Usage),
     };
     match result {
         Ok(()) => ExitCode::SUCCESS,
-        Err(e) => {
-            eprintln!("folioscope: {e}");
+        Err(Failure::Usage) => {
+            eprintln!("{USAGE}");
+            ExitCode::from(2)
+        }
+        Err(Failure::Message(message)) => {
+            eprintln!("folioscope: {message}");
             ExitCode::FAILURE
         }
     }
 }
 
+/// Why a command did not run to its end.
+#[derive(Debug)]
+enum Failure {
+    /// The arguments are not ones the command takes: the usage is printed, and the exit code is
+    /// 2, as shells expect of a misused command.
+    Usage,
+    /// Anything else (a file that cannot be read, a bake that fails), printed with exit code 1.
+    Message(String),
+}
+
+impl From<String> for Failure {
+    fn from(message: String) -> Self {
+        Self::Message(message)
+    }
+}
+
+/// Reads and decodes a `.fig`, the one format `render` draws.
 fn load(path: &str) -> Result<figma::FigFile, String> {
     let bytes = std::fs::read(path).map_err(|e| format!("cannot read {path}: {e}"))?;
     figma::decode(&bytes).map_err(|e| format!("{path}: {e}"))
@@ -80,7 +93,7 @@ fn inspect(path: &str) -> Result<(), String> {
 
 /// `[scale] [--fonts <path>]...`: the scale (1 by default) and the fonts for text the file
 /// stores no glyphs for.
-fn render_args<'a>(args: &[&'a str]) -> Result<(&'a str, Vec<&'a str>), String> {
+fn render_args<'a>(args: &[&'a str]) -> Result<(&'a str, Vec<&'a str>), Failure> {
     let (scale, mut rest) = match args {
         [scale, rest @ ..] if !scale.starts_with("--") => (*scale, rest),
         rest => ("1", rest),
@@ -93,13 +106,19 @@ fn render_args<'a>(args: &[&'a str]) -> Result<(&'a str, Vec<&'a str>), String> 
     if rest.is_empty() {
         Ok((scale, fonts))
     } else {
-        Err(USAGE.to_owned())
+        Err(Failure::Usage)
     }
 }
 
 /// `folioscope render`: draws one node of a `.fig` as a PNG at `out`, and as an SVG at the same
 /// path with the `.svg` extension. A way to look at what the bake draws for a node.
 fn render(path: &str, node: &str, out: &str, scale: &str, fonts: &[&str]) -> Result<(), String> {
+    let svg_path = Path::new(out).with_extension("svg");
+    if svg_path == Path::new(out) {
+        return Err(format!(
+            "{out}: this is where the SVG goes; name the PNG with another extension"
+        ));
+    }
     let file = load(path)?;
     let tree = Tree::new(&file);
     let id = node.parse()?;
@@ -120,7 +139,6 @@ fn render(path: &str, node: &str, out: &str, scale: &str, fonts: &[&str]) -> Res
         eprintln!("warning: no font for {}", printable(missing));
     }
     let png = folioscope::bake::rasterize(&svg.markup, scale).map_err(|e| e.to_string())?;
-    let svg_path = Path::new(out).with_extension("svg");
     std::fs::write(&svg_path, &svg.markup).map_err(|e| format!("{}: {e}", svg_path.display()))?;
     std::fs::write(out, png).map_err(|e| format!("{out}: {e}"))?;
     eprintln!(
@@ -136,8 +154,8 @@ fn render(path: &str, node: &str, out: &str, scale: &str, fonts: &[&str]) -> Res
 /// [--family <name>] [--match <pattern>]... [--weight <n>] [--italic]]...`, in any order after the
 /// file. What follows a `--fonts` says something about that font (or every font of that folder)
 /// instead of what the file says. A configuration file gives defaults the flags override.
-fn bake_args<'a>(args: &[&'a str]) -> Result<(&'a str, &'a str, BakeArgs), String> {
-    let usage = || USAGE.to_owned();
+fn bake_args<'a>(args: &[&'a str]) -> Result<(&'a str, &'a str, BakeArgs), Failure> {
+    let usage = || Failure::Usage;
     // The configuration file first: `--config <file>`, else `folioscope.config.json` here.
     let mut config_path = None;
     let mut scan = args.iter();
@@ -276,6 +294,9 @@ impl Config {
             .map_err(|e| format!("cannot read {}: {e}", path.display()))?;
         let file: ConfigFile =
             serde_json::from_str(&text).map_err(|e| format!("{}: {e}", path.display()))?;
+        if file.max_states == Some(0) {
+            return Err(format!("{}: maxStates must be at least 1", path.display()));
+        }
         Ok(Self::from(file, path.parent().unwrap_or(Path::new("."))))
     }
 
@@ -472,6 +493,8 @@ mod tests {
         // An unknown option is a mistake, not ignored; so is a value the flag would refuse.
         std::fs::write(&path, r#"{ "colour": true }"#).unwrap();
         assert!(bake_args(&args).is_err());
+        std::fs::write(&path, r#"{ "maxStates": 0 }"#).unwrap();
+        assert!(matches!(bake_args(&args), Err(Failure::Message(_))));
         std::fs::remove_dir_all(&dir).unwrap();
     }
 
@@ -508,7 +531,10 @@ mod tests {
 
     #[test]
     fn a_hint_needs_a_font_and_a_value() {
-        assert!(bake_args(&["app.fig", "out", "--family", "Brand"]).is_err());
+        assert!(matches!(
+            bake_args(&["app.fig", "out", "--family", "Brand"]),
+            Err(Failure::Usage)
+        ));
         assert!(bake_args(&["app.fig", "out", "--fonts", "a.ttf", "--weight", "bold"]).is_err());
         assert!(bake_args(&["app.fig", "out", "--fonts", "a.ttf", "--match"]).is_err());
     }
