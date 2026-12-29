@@ -53,8 +53,8 @@ const screens = ["home", "list", "detail", "home"];
 <style scoped>
 .flipbook {
   flex: none;
-  width: 340px;
-  height: 190px;
+  width: min(340px, 100%);
+  aspect-ratio: 34 / 19;
   perspective: 900px;
   margin: 8px auto;
 }
@@ -76,7 +76,7 @@ const screens = ["home", "list", "detail", "home"];
   top: 0;
   bottom: 0;
   left: 50%;
-  width: 168px;
+  width: 49.4%;
   transform-origin: left center;
   transform-style: preserve-3d;
   z-index: var(--right);
