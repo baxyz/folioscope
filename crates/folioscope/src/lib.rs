@@ -40,8 +40,6 @@ pub enum Format {
 pub enum Error {
     #[error("not a .fig, .sketch, .xd or .penpot file")]
     UnknownFormat,
-    #[error("{0:?} files are not supported yet")]
-    Unsupported(Format),
     #[error(transparent)]
     Fig(#[from] figma::FigError),
     #[error(transparent)]
