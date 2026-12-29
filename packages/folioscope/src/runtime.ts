@@ -25,6 +25,7 @@ export interface Step {
   layer?: "screen" | "overlay";
 }
 
+/** One entry of the history: the screen, and the overlays open over it, by frame id. */
 interface State {
   frame: string;
   overlays: { id: string; transition: Transition; origin?: Rect; offset?: Point }[];
@@ -36,6 +37,10 @@ interface State {
  */
 export class Runtime {
   readonly page: FolioPage;
+  /**
+   * The page's frames by id. An id is checked against this map before it enters a state, which is
+   * why the lookups below assert that the frame exists.
+   */
   private readonly frames: Map<string, FolioFrame>;
   /** The state on top, the ones `back` returns to underneath. */
   private readonly stack: BackStack<State>;
@@ -111,11 +116,16 @@ export class Runtime {
       case "back":
         return this.back();
       default:
-        // "Scroll to" and "open link" are the element's: they change nothing here.
+        // "Scroll to", "open link" and "change to" are carried out by the element (element.ts,
+        // lite.ts): none of them changes the screen, the overlays or the history.
         return undefined;
     }
   }
 
+  /**
+   * Navigates to a frame, closing every overlay; `undefined` when the frame is unknown, or is
+   * already the screen with no overlay over it.
+   */
   goTo(frameId: string, transition?: Transition): Step | undefined {
     if (!this.frames.has(frameId) || (frameId === this.state.frame && !this.state.overlays.length))
       return undefined;
@@ -125,7 +135,8 @@ export class Runtime {
 
   /**
    * "While hovering" and "while pressing": shows the action's frame until `release()`, without
-   * adding it to the history. Not inside overlays yet.
+   * adding it to the history. Holds are ignored while an overlay is open: holding a frame over an
+   * overlay is not implemented.
    */
   hold(action: Action): Step | undefined {
     if (action.type !== "navigate" || this.state.overlays.length > 0) return undefined;
@@ -162,6 +173,7 @@ export class Runtime {
     return this.step({ transition: top.transition, reverse: true, layer: "overlay" });
   }
 
+  /** Returns to the previous entry of the history; `undefined` when there is none. */
   back(): Step | undefined {
     // Back from a held frame starts from the frame the hold left.
     const base = this.held[0];
@@ -180,6 +192,7 @@ export class Runtime {
     return this.step({ transition, reverse: true });
   }
 
+  /** Returns to the frame the flow starts on, and empties the history. */
   restart(): Step {
     this.held = [];
     this.stack.reset({ frame: this.start, overlays: [] });
@@ -198,6 +211,7 @@ export class Runtime {
     this.stack.push(next);
   }
 
+  /** The current state as a `Step`, with `how` it was reached. */
   private step(how: Omit<Step, "frame" | "overlays"> = {}): Step {
     return {
       frame: this.frame,
@@ -209,6 +223,7 @@ export class Runtime {
     };
   }
 
+  /** The transition of the first link from `from` to `to`: the one `back` plays in reverse. */
   private lastTransitionTo(to: string, from: string): Transition | undefined {
     for (const hotspot of this.frames.get(from)?.hotspots ?? []) {
       for (const { action } of hotspot.interactions) {
@@ -219,6 +234,7 @@ export class Runtime {
   }
 }
 
+/** Whether two history entries show the same screen under the same overlays. */
 function same(a: State | undefined, b: State): boolean {
   return (
     a !== undefined &&

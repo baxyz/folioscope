@@ -10,6 +10,7 @@ const dissolve: Transition = {
 };
 const box = { x: 0, y: 0, width: 375, height: 812 };
 
+/** A frame named by its id, with one click hotspot per entry of `links` (its name: its target). */
 function frame(id: string, links: Record<string, string> = {}): FolioFrame {
   return {
     id,

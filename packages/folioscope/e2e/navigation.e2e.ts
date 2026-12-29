@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// End-to-end: bakes fixtures/figma/navigation.fig, plays it through the built player, in Firefox or
-// in the browser E2E_BROWSER names (webkit: Safari's engine).
+// End-to-end: bakes fixtures of the four formats with the CLI and plays them through the built
+// player, in Firefox or in the browser E2E_BROWSER names (webkit: Safari's engine). One scenario
+// after another, in one page; each prints a `✓` line when it passes, and apps/site/data/features.ts
+// names those lines as the proof of a feature (`e2e: …`), so rewording one means updating both.
 // Run with `pnpm --filter folioscope test:e2e` after `vp pack` and `cargo build -p folioscope`.
 import assert from "node:assert/strict";
 import { chromium, firefox, webkit } from "playwright";
@@ -180,7 +182,7 @@ try {
   // "While hovering" and "while pressing" hold a frame, and let go of it.
   await tab.goto(`${server.origin}/?folio=triggers`);
   await settledOn("Home"); // after the splash's 1.5 s delay
-  // The button, not the swipe card: the hotspot 48 px high.
+  // Home has two hotspots: the button is the one 48 px high (the swipe card is 200 px high).
   const hotspots = tab.locator('folioscope-player .frame[aria-label="Home"] .hotspot');
   const boxes = await Promise.all(
     Array.from({ length: await hotspots.count() }, (_, i) => hotspots.nth(i).boundingBox()),
@@ -311,7 +313,8 @@ try {
   assert.equal(sticky, "translate(0px, 280px)", "the title holds at the top: 600 − 320");
   console.log("✓ scroll: a frame scrolls inside the screen, and a sticky title holds at the top");
 
-  // Fullscreen on a wide screen: the prototype fits the height, centered, with the controls visible.
+  // Fullscreen on a wide screen: the prototype fits the height, centered, with the controls
+  // visible.
   const wide = await browser.newPage({ viewport: { width: 1600, height: 900 } });
   await wide.goto(`${server.origin}/?folio=navigation&controls`);
   await wide.locator('folioscope-player .frame[aria-label="Home"]').waitFor();

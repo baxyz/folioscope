@@ -9,6 +9,7 @@ export interface FolioIndex {
   pages: FolioPage[];
 }
 
+/** A page of the design file: its screens, and the flows that start on them. */
 export interface FolioPage {
   id: string;
   name: string;
@@ -16,9 +17,11 @@ export interface FolioPage {
   frames: FolioFrame[];
 }
 
+/** A named path through a page's prototype. */
 export interface Flow {
   name: string;
   description?: string;
+  /** Id of the frame the flow starts on. */
   start: string;
 }
 
@@ -29,9 +32,11 @@ export interface Rect {
   height: number;
 }
 
+/** A screen of the prototype, or a frame opened over one as an overlay. */
 export interface FolioFrame {
   id: string;
   name: string;
+  /** Its size; `x` and `y` are its place on the design's canvas, which the player does not use. */
   bounds: Rect;
   hotspots: Hotspot[];
   layers: Layer[];
@@ -44,6 +49,7 @@ export interface FolioFrame {
     direction: "vertical" | "horizontal" | "both";
     /** What scrolls, from the frame's top-left corner. */
     content: Rect;
+    /** Ids of the children that stay in place while the content scrolls. */
     fixed?: string[];
   };
   /** Interactive component instances, whose variants change in place. */
@@ -57,6 +63,7 @@ export interface FolioFrame {
     direction: "vertical" | "horizontal" | "both";
     /** What scrolls, from its corner. */
     content: Rect;
+    /** Ids of the children that stick to its edge once scrolled to. */
     sticky?: string[];
   }[];
   /**
@@ -124,7 +131,10 @@ export interface Point {
  */
 export interface Layer {
   src: string;
-  /** File extension: `webp`; `avif` for large, photo-like layers; `svg` for flat ones (docs/spec/bake.md). */
+  /**
+   * File extension: `webp`; `avif` for large, photo-like layers; `svg` for flat ones
+   * (docs/spec/bake.md).
+   */
   format: "webp" | "avif" | "svg";
   bounds: Rect;
   /** The frame's scrolling content: moves with the scroll, under the layers that follow. */
@@ -135,9 +145,13 @@ export interface Layer {
   sticky?: boolean;
 }
 
+/** An area of a frame that reacts to the pointer or the keyboard. */
 export interface Hotspot {
+  /** Id of the design node the hotspot comes from. */
   node: string;
+  /** The node's name: the hotspot's accessible label. */
   name: string;
+  /** In the frame's coordinates, unless `scroller` is set. */
   bounds: Rect;
   interactions: Interaction[];
   /** In a fixed child of a scrolling frame: stays in place while the content scrolls. */
@@ -146,6 +160,7 @@ export interface Hotspot {
   scroller?: string;
 }
 
+/** What a hotspot does (`action`) and when (`trigger`). */
 export interface Interaction {
   trigger: Trigger;
   action: Action;
@@ -187,6 +202,7 @@ export type Action =
 
 export type Side = "left" | "right" | "top" | "bottom";
 
+/** How one screen, overlay or component state replaces another. */
 export interface Transition {
   kind:
     | { type: "instant" | "dissolve" | "smartAnimate" }
@@ -202,6 +218,7 @@ export interface Transition {
     | { type: "other"; name: string };
 }
 
-/** Major versions this player reads. */
+/** The highest `folio` (folder layout) version this player reads. */
 export const SUPPORTED_FOLIO = 1;
+/** The highest `irVersion` (prototype graph) version this player reads. */
 export const SUPPORTED_IR = 1;

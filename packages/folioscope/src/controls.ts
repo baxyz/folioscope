@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+// The control bar of `<folioscope-player controls>`. It only builds DOM and reports what was
+// asked through `ControlActions`; the element (element.ts) carries the actions out.
 import type { FolioIndex, FolioPage } from "./folio.ts";
 
+/** The bar's CSS, added to the element's shadow root with its own. */
 export const CONTROLS_STYLE = `
 .controls { display: flex; gap: 4px; align-items: center; padding: 4px; font: 13px/1.2 system-ui, sans-serif; background: var(--folioscope-controls-background, #1e1e1e); color: var(--folioscope-controls-color, #eee); }
 .controls[hidden] { display: none; }
@@ -10,6 +13,7 @@ export const CONTROLS_STYLE = `
 .controls .spacer { flex: 1; }
 `;
 
+/** What the bar asks of the element; `page` and `flow` get the index picked in their list. */
 export interface ControlActions {
   restart(): void;
   back(): void;
@@ -78,6 +82,7 @@ export class Controls {
     );
   }
 
+  /** Enables the back button only when there is a screen to go back to. */
   update(canGoBack: boolean): void {
     this.backButton.disabled = !canGoBack;
   }

@@ -1,5 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// The plugin runs in the user's Vite, not in Vite+: its types come from "vite".
+// `folioscope/vite`: bakes design files into `.folio` folders with the WebAssembly bake (wasm/),
+// emits them as assets in a build, and serves them from memory in dev.
+//
+// The plugin runs in the Vite of whoever installs it, not in this repository's Vite+, so its types
+// come from "vite".
 // oxlint-disable-next-line vite-plus/prefer-vite-plus-imports
 import type { Plugin, ResolvedConfig } from "vite";
 import { mediaTypeOfPath } from "helpers4/binary";
@@ -18,7 +22,8 @@ import { basename, dirname, extname, join, relative, resolve } from "node:path";
 export interface FolioscopeOptions {
   /**
    * Design files to bake, as globs relative to the Vite root. Each one is served as
-   * `/<base>/<file name>.folio/`. Defaults to `**\/*.{fig,sketch,xd,penpot}` outside `node_modules`.
+   * `/<base>/<file name>.folio/`. Defaults to `**\/*.{fig,sketch,xd,penpot}` outside
+   * `node_modules`.
    */
   include?: string | string[];
   /** URL folder the baked prototypes are served from. Defaults to `folio`. */
@@ -42,13 +47,14 @@ export interface FolioscopeOptions {
   maxStates?: number;
   /**
    * Fonts for text the design file stores no glyphs for: font files, folders of them, or globs,
-   * relative to the Vite root (TTF, OTF, TTC, WOFF, WOFF2). A `.fig` file rarely needs any. An
-   * object says more about the fonts it names than their files do.
+   * relative to the Vite root (TTF, OTF, TTC, WOFF, WOFF2). A `.fig` file rarely needs any: it
+   * stores the outlines of its text. An object gives the fonts it names a family, a weight or a
+   * style other than the ones their files declare.
    */
   fonts?: FontSource | FontSource[];
 }
 
-/** Font files, as a path or glob, or with what to say about them. */
+/** Font files: a path or glob, or an object that also says which families they stand for. */
 export type FontSource =
   | string
   | {
@@ -64,7 +70,7 @@ export type FontSource =
       italic?: boolean;
     };
 
-/** The fonts the bake is given: their bytes by name, and what was said about each. */
+/** The fonts the bake is given: their bytes by name, and what the options say about each. */
 interface Fonts {
   files: Map<string, Uint8Array>;
   /** The `hints` argument of the WebAssembly bake: a JSON array, or nothing. */
@@ -74,6 +80,7 @@ interface Fonts {
 /** Files of one `.folio` folder, by path inside it (`index.json`, `layers/…`). */
 type Folio = Map<string, Uint8Array>;
 
+/** The WebAssembly bake's entry point, as wasm-bindgen exports it (crates/folioscope-wasm). */
 interface Wasm {
   bake(
     input: Uint8Array,
@@ -86,7 +93,10 @@ interface Wasm {
   ): { files: Map<string, Uint8Array>; missingFonts: string[]; cappedComponents: string[] };
 }
 
-/** Bumped when the bake's output changes, so stale cache entries are not reused. */
+/**
+ * Part of every cache key. Raise it when the bake's output changes for the same input, so folders
+ * cached by an earlier version are not read back.
+ */
 const CACHE_VERSION = "6";
 
 const FONT_FILE = /\.(ttf|otf|ttc|woff2?)$/i;
@@ -106,6 +116,7 @@ export function folioscope(options: FolioscopeOptions = {}): Plugin {
   const include = [options.include ?? "**/*.{fig,sketch,xd,penpot}"].flat();
   let config: ResolvedConfig;
   let cacheDir: string;
+  /** The bakes started in this process, by design file path; a file that changes is removed. */
   const baked = new Map<string, Promise<Folio>>();
 
   /** Design files by the name they are served under (`app` for `designs/app.fig`). */
@@ -164,6 +175,7 @@ export function folioscope(options: FolioscopeOptions = {}): Plugin {
     return (fonts = { files, hints: hints.length ? JSON.stringify(hints) : undefined });
   };
 
+  /** Bakes a design file once per process, logging what the bake could not do as warnings. */
   const bake = (path: string): Promise<Folio> => {
     let folio = baked.get(path);
     if (!folio) {
@@ -284,6 +296,7 @@ async function bakeCached(
   return folio;
 }
 
+/** The files of a cached `.folio` folder, by path with forward slashes. */
 function readFolder(dir: string): Folio {
   const folio: Folio = new Map();
   for (const file of readdirSync(dir, { recursive: true, withFileTypes: true })) {
