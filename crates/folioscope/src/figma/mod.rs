@@ -13,7 +13,7 @@ use std::io::{Cursor, Read};
 
 use helpers4::bytes::{Endian, read_u32};
 
-use crate::kiwi::{KiwiError, Schema, Value};
+use crate::kiwi::{FieldType, Kind, KiwiError, Schema, Value};
 
 /// The bytes a zstd frame starts with.
 const ZSTD_MAGIC: [u8; 4] = [0x28, 0xb5, 0x2f, 0xfd];
@@ -35,6 +35,8 @@ pub enum FigError {
     MissingChunks(usize),
     #[error("cannot decompress chunk {chunk}: {reason}")]
     Decompress { chunk: usize, reason: String },
+    #[error("the schema of canvas.fig has a struct that holds no data: {0:?}")]
+    EmptyStruct(String),
     #[error(transparent)]
     Kiwi(#[from] KiwiError),
 }
@@ -98,15 +100,19 @@ pub fn decode_canvas(canvas: &[u8]) -> Result<FigFile, FigError> {
     while offset < canvas.len() {
         let len = read_u32(canvas, offset, Endian::Little).ok_or(FigError::Truncated)? as usize;
         let start = offset + 4;
-        let chunk = canvas.get(start..start + len).ok_or(FigError::Truncated)?;
-        chunks.push(chunk);
-        offset = start + len;
+        // Checked: on a 32-bit target (WebAssembly) a length near `u32::MAX` would wrap around.
+        let end = start.checked_add(len).ok_or(FigError::Truncated)?;
+        chunks.push(canvas.get(start..end).ok_or(FigError::Truncated)?);
+        offset = end;
     }
     if chunks.len() < 2 {
         return Err(FigError::MissingChunks(chunks.len()));
     }
 
     let schema = Schema::parse(&decompress(0, chunks[0])?)?;
+    if let Some(name) = empty_struct(&schema) {
+        return Err(FigError::EmptyStruct(name));
+    }
     let message = schema.decode(&decompress(1, chunks[1])?, "Message")?;
     Ok(FigFile {
         prelude,
@@ -115,6 +121,39 @@ pub fn decode_canvas(canvas: &[u8]) -> Result<FigFile, FigError> {
         message,
         images: HashMap::new(),
     })
+}
+
+/// The name of a struct of the schema whose values take no byte of the message, if there is one:
+/// a struct with no field, or with only such structs as fields.
+///
+/// The schema comes from the file, and the message is decoded as the schema says. Every other
+/// value takes at least a byte, so a message cannot describe more values than it has bytes; a
+/// struct that takes none breaks that bound, and a few bytes could then ask for an array of four
+/// billion of them. Figma's own schemas have no such struct, so a file with one is refused.
+fn empty_struct(schema: &Schema) -> Option<String> {
+    let definitions = &schema.definitions;
+    let mut empty = vec![false; definitions.len()];
+    // To a fixed point: a struct is empty once every struct it is made of is known to be.
+    loop {
+        let found = definitions
+            .iter()
+            .enumerate()
+            .position(|(index, definition)| {
+                !empty[index]
+                    && definition.kind == Kind::Struct
+                    && definition.fields.iter().all(|field| {
+                        !field.is_array
+                            && matches!(field.field_type, Some(FieldType::Definition(of))
+                            if empty.get(of) == Some(&true))
+                    })
+            });
+        match found {
+            Some(index) => empty[index] = true,
+            None => break,
+        }
+    }
+    let index = empty.iter().position(|&is_empty| is_empty)?;
+    Some(definitions[index].name.to_string())
 }
 
 /// Chunks are zstd-compressed in current files and raw-deflated in older ones.

@@ -353,6 +353,59 @@ fn nodes_nested_without_end_are_cut_short() {
     reads_and_draws(&file);
 }
 
+/// A `canvas.fig` made of a Kiwi schema and a message, each deflated as old `.fig` files have
+/// them.
+fn canvas(schema: &[u8], message: &[u8]) -> Vec<u8> {
+    let mut out = b"fig-kiwi".to_vec();
+    out.extend(101u32.to_le_bytes());
+    for chunk in [schema, message] {
+        let mut encoder =
+            flate2::write::DeflateEncoder::new(Vec::new(), flate2::Compression::fast());
+        encoder.write_all(chunk).unwrap();
+        let chunk = encoder.finish().unwrap();
+        out.extend(u32::try_from(chunk.len()).unwrap().to_le_bytes());
+        out.extend(chunk);
+    }
+    out
+}
+
+#[test]
+fn a_schema_whose_values_take_no_byte_is_refused() {
+    // The schema is the file's own. A struct with no field takes no byte of the message, so six
+    // bytes can ask for an array of four billion of them: decoded, they would take every byte of
+    // memory. `struct E {}  message Message { E[] a = 1; }`, then `a` with 2^32 - 1 items.
+    let mut schema = vec![2u8];
+    schema.extend(b"E\0\x01\x00");
+    schema.extend(b"Message\0\x02\x01a\0\x00\x01\x01");
+    let message = [0x01, 0xff, 0xff, 0xff, 0xff, 0x0f];
+    assert!(matches!(
+        figma::decode_canvas(&canvas(&schema, &message)),
+        Err(figma::FigError::EmptyStruct(name)) if name == "E"
+    ));
+
+    // The same without an array: structs of two structs, forty deep, the last one empty, are
+    // 2^40 values in a message of two bytes.
+    let depth = 40u8;
+    let mut schema = vec![depth + 2];
+    for level in 0..depth {
+        schema.extend(format!("S{level}\0").as_bytes());
+        schema.extend([1, 2]);
+        for name in ["a\0", "b\0"] {
+            schema.extend(name.as_bytes());
+            // The type is the next definition's index, zigzag-encoded; then "not an array", and
+            // a field id structs do not use.
+            schema.extend([(level + 1) * 2, 0, 0]);
+        }
+    }
+    schema.extend(format!("S{depth}\0").as_bytes());
+    schema.extend([1, 0]);
+    schema.extend(b"Message\0\x02\x01a\0\x00\x00\x01");
+    assert!(matches!(
+        figma::decode_canvas(&canvas(&schema, &[0x01, 0x00])),
+        Err(figma::FigError::EmptyStruct(_))
+    ));
+}
+
 #[test]
 fn a_component_that_holds_itself_ends() {
     let mut file = figma::decode(&fixture("figma/instances.fig")).unwrap();
