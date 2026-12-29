@@ -14,6 +14,8 @@ import {
   mkdirSync,
   readdirSync,
   readFileSync,
+  renameSync,
+  rmSync,
   statSync,
   writeFileSync,
 } from "node:fs";
@@ -97,7 +99,7 @@ interface Wasm {
  * Part of every cache key. Raise it when the bake's output changes for the same input, so folders
  * cached by an earlier version are not read back.
  */
-const CACHE_VERSION = "6";
+const CACHE_VERSION = "7";
 
 const FONT_FILE = /\.(ttf|otf|ttc|woff2?)$/i;
 
@@ -289,9 +291,19 @@ async function bakeCached(
   );
   missingFonts.forEach(warn.font);
   cappedComponents.forEach(warn.capped);
+  // Written aside, then moved into place in one step: a build that is stopped half-way, or two
+  // builds at once, never leave a folder with an `index.json` and some of its layers missing.
+  const partial = `${dir}.${process.pid}.tmp`;
+  rmSync(partial, { recursive: true, force: true });
   for (const [file, bytes] of folio) {
-    mkdirSync(dirname(join(dir, file)), { recursive: true });
-    writeFileSync(join(dir, file), bytes);
+    mkdirSync(dirname(join(partial, file)), { recursive: true });
+    writeFileSync(join(partial, file), bytes);
+  }
+  try {
+    renameSync(partial, dir);
+  } catch {
+    // Another build cached the same bake meanwhile.
+    rmSync(partial, { recursive: true, force: true });
   }
   return folio;
 }
