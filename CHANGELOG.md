@@ -4,6 +4,8 @@ All notable changes to this project are documented in this file.
 
 ## [Unreleased]
 
+## [1.1.1] - 2026-12-29
+
 A design file is read with more distrust. A `.fig` whose nodes loop or nest without end, components
 or symbols nested without end, a schema made to exhaust memory and text with measures that are not
 numbers now all end with a prototype or an error, never a crash or a bake that does not finish. An
@@ -19,6 +21,33 @@ terminal control characters.
 
 For contributors: a [contributing guide](https://github.com/baxyz/folioscope/blob/main/CONTRIBUTING.md), issue templates, and comments written
 for whoever reads the code for the first time.
+
+### Bug fixes
+
+- **core**: End on a .fig whose nodes loop or nest without end
+- **core**: Refuse a .fig schema whose values take no byte
+- **cli**: Escape control characters of a file in what is printed
+- **core**: List an .xd overlay as an overlay in inspect
+- **cli**: Treat wrong arguments the same in render and in bake
+- **core**: End on components or symbols nested without end
+- **bake**: Lay text out whatever measures the file gives
+- **bake**: Escape the colour of a .penpot text
+- **bake**: Leave out a frame whose layer is too large, not the whole bake
+- **bake**: Refuse CSS escapes, quoted addresses and xml:base in an SVG layer
+- **bake**: Take any text range and any attribute name a file gives
+- **core**: Keep only the curves a player can run from a .fig
+- **player**: Animate and colour with whatever an index.json holds
+- **player**: End a held component state when the press is cancelled
+- **player**: Keep the prototype on screen when the next one fails to load
+- **player**: Let go of a shared font set while out of the page
+- **player**: Start on a page that has a screen, and on a flow it has
+- **build**: Check the wasm-bindgen archive the site's build downloads
+- **vite**: Write a cached bake in one step
+- **vite**: Serve under the site's base in dev, bake again in a watched build
+- **player**: Bake in the browser even when the cache or a font manifest fails
+- **site**: Say "Copied" only when the markup was copied
+- **bake**: Leave out a flow that starts on a frame left out
+- **player**: Try the page of a new source before giving up the one on screen
 
 ## [1.1.0] - 2026-12-29
 
@@ -173,7 +202,8 @@ fonts for the text a file stores no glyphs for.
 0.0.2 to 0.0.6 and 0.0.8 (October 2026) set up the packages and their publishing to npm, JSR and
 crates.io, with nothing to note for the people using them.
 
-[Unreleased]: https://github.com/baxyz/folioscope/compare/v1.1.0...HEAD
+[Unreleased]: https://github.com/baxyz/folioscope/compare/v1.1.1...HEAD
+[1.1.1]: https://github.com/baxyz/folioscope/compare/v1.1.0...v1.1.1
 [1.1.0]: https://github.com/baxyz/folioscope/compare/v1.0.1...v1.1.0
 [1.0.1]: https://github.com/baxyz/folioscope/compare/v1.0.0...v1.0.1
 [1.0.0]: https://github.com/baxyz/folioscope/compare/v0.1.0...v1.0.0
