@@ -290,8 +290,18 @@ function renderComponent(
         const back = held.pop();
         if (back !== undefined) show(back);
       };
-      if (kind === "press") globalThis.addEventListener("pointerup", release, { once: true });
-      else zone.addEventListener("pointerleave", release, { once: true });
+      if (kind === "press") {
+        // A press ends when the pointer is lifted, or taken away by the browser (a scroll, a
+        // gesture): either way, once.
+        const ended = new AbortController();
+        const end = () => {
+          ended.abort();
+          release();
+        };
+        for (const type of ["pointerup", "pointercancel"]) {
+          globalThis.addEventListener(type, end, { signal: ended.signal });
+        }
+      } else zone.addEventListener("pointerleave", release, { once: true });
     },
   };
   // Every state is fetched now, so a change shows at once.
