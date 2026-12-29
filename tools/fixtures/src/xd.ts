@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+// A small builder of `.xd` files, for the fixtures: only the nodes generate.ts needs.
 import { zipSync } from "fflate";
 import type { Box } from "./figma.ts";
 import { solidPng } from "./png.ts";

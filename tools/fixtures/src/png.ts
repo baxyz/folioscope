@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+// Minimal PNG encoders for the images the fixtures embed: no dependency, deterministic bytes.
 import { crc32, deflateSync } from "node:zlib";
 
 /** A checkerboard PNG of `cells` × `cells` squares of `size` pixels, in two colours. */

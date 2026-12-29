@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// Types only: the package entry re-exports them as a CommonJS default, which `nodenext` hides.
+// A small builder of `.sketch` files, for the fixtures: only the layers generate.ts needs.
+//
+// The file format's types are imported from the package's inner path: its entry re-exports them
+// as a CommonJS default, which `nodenext` resolution hides.
 import type * as FileFormat from "@sketch-hq/sketch-file-format-ts/dist/cjs/types.js";
 import { zipSync } from "fflate";
 import type { Box } from "./figma.ts";
@@ -269,7 +272,10 @@ export class SketchBuilder {
     };
   }
 
-  /** Replaces a layer's first fill with an image: tiled (0, at `scale`), fill (1), stretch (2), fit (3). */
+  /**
+   * Replaces a layer's first fill with an image: tiled (0, at `scale`), fill (1), stretch (2) or
+   * fit (3).
+   */
   imageFill(layer: Layer, png: Uint8Array, mode: 0 | 1 | 2 | 3, scale = 1): void {
     const ref = `images/${this.id().toLowerCase()}.png`;
     this.images.set(ref, png);
@@ -706,8 +712,9 @@ function color(hex: string): FileFormat.Color {
 }
 
 /**
- * Lunacy, a .NET reader, picks each object's type from `_class` and expects it first: with `_class`
- * after other keys, it did not recognize artboards at all. Rebuilds every object with `_class` first.
+ * Rebuilds every object with its `_class` key first. Lunacy, a .NET reader of `.sketch` files,
+ * picks each object's type from `_class` and expects it before the other keys: with `_class`
+ * later, it does not recognize artboards at all.
  */
 function classFirst(value: unknown): unknown {
   if (Array.isArray(value)) return value.map(classFirst);
