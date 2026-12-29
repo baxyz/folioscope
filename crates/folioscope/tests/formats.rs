@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+//! Format detection, and the real files a machine may hold in `fixtures/external/`.
+
 use std::path::{Path, PathBuf};
 
 use folioscope::{Format, detect, summarize};
@@ -8,6 +10,7 @@ fn fixtures() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures")
 }
 
+/// Every design file under `dir`, by extension.
 fn files(dir: &Path, out: &mut Vec<PathBuf>) {
     for entry in std::fs::read_dir(dir).into_iter().flatten().flatten() {
         let path = entry.path();

@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+//! The `.folio` writer: what a bake writes, on fixtures and on documents built here (`flat`).
+
 use folioscope::bake::folio::{BakeOptions, bake_fig};
 use folioscope::figma::decode;
 
@@ -301,6 +303,7 @@ mod flat {
     }
 }
 
+/// Bakes `document` with [`flat::Flat`]; returns the report and the `index.json` written.
 fn bake_flat(
     document: &folioscope::ir::Document,
     options: &BakeOptions,
@@ -381,7 +384,8 @@ fn only_layers_without_images_or_filters_may_be_svg() {
     ));
 }
 
-/// Past `max_states`, a component's states are left out and the report names it (docs/spec/folio.md).
+/// Past `max_states`, a component's states are left out and the report names it
+/// (docs/spec/folio.md).
 #[test]
 fn states_past_the_cap_are_left_out_and_reported() {
     use flat::{document, frame, page};

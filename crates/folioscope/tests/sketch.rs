@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+//! The `.sketch` importer and its drawing, on the generated fixtures.
+
 use folioscope::sketch::{decode, summarize};
 
 fn fixture() -> Vec<u8> {
@@ -164,7 +166,7 @@ mod effects {
     #[test]
     fn sketch_rich_text() {
         let svg = svg();
-        // Three runs, three colours; the underline and strikethrough are drawn.
+        // Three runs, each in its colour.
         for color in ["rgb(17 24 39)", "rgb(37 99 235)", "rgb(107 114 128)"] {
             assert!(svg.contains(color), "{color}");
         }
@@ -214,7 +216,7 @@ mod symbols {
             .collect()
     }
 
-    /// Whether some pixel of the row `y`, from `from` to `to`, is white: a label's glyph.
+    /// Whether some pixel of the rows `y`, in the columns `x`, is white: a label's glyph.
     fn label_reaches(file: &SketchFile, y: std::ops::Range<u32>, x: std::ops::Range<u32>) -> bool {
         let at: Vec<_> = y.flat_map(|y| x.clone().map(move |x| (x, y))).collect();
         pixels(file, &at).contains(&WHITE)
