@@ -371,6 +371,9 @@ export class FolioscopePlayer extends BaseElement {
       if (!index.pages.some((page) => page.frames.length > 0)) {
         throw new Error(`${src} has no screen to play`);
       }
+      // Throws when the page or the flow the attributes name cannot start, before anything of
+      // the prototype on screen is given up.
+      const runtime = this.runtimeFor(index);
       // Only now does this source replace the one on screen: had it failed, the previous
       // prototype would still play, from its own files.
       this.forgetBlobs();
@@ -384,16 +387,19 @@ export class FolioscopePlayer extends BaseElement {
       }
       this.index = index;
       const dpr = globalThis.devicePixelRatio ?? 1;
-      const densities = [...index.densities].sort((a, b) => a - b);
+      const densities = [...(index.densities ?? [])].sort((a, b) => a - b);
       this.density = densities.find((d) => d >= dpr) ?? densities.at(-1) ?? 1;
-      this.startPage();
+      this.startPage(runtime);
       this.emit("folioscope:load", {
         pages: index.pages.length,
         flows: index.pages.reduce((count, page) => count + page.flows.length, 0),
       });
     } catch (error) {
       // The failure of a source already replaced by another is nobody's concern any more.
-      if (attempt === this.loading) this.emit("folioscope:error", { error });
+      if (attempt !== this.loading) return;
+      // The prototype on screen, if any, plays on: the poster shown for this load comes off it.
+      if (this.shown) this.root.querySelector(".poster")?.remove();
+      this.emit("folioscope:error", { error });
     }
   }
 
@@ -518,11 +524,11 @@ export class FolioscopePlayer extends BaseElement {
   }
 
   /**
-   * Starts the page and flow the attributes name, from its first frame. Called once a document
-   * is loaded (`index` is set), then whenever `page` or `flow` changes.
+   * The runtime of the page and flow the attributes name, in `index`; none when the document has
+   * no page with a screen. Throws when the page named has no frame to start on. Nothing of the
+   * element changes: a document can be tried before it replaces the one on screen.
    */
-  private startPage(): void {
-    const index = this.index!;
+  private runtimeFor(index: FolioIndex): Runtime | undefined {
     const pageAttr = this.getAttribute("page");
     const page =
       (pageAttr && /^\d+$/.test(pageAttr)
@@ -532,11 +538,19 @@ export class FolioscopePlayer extends BaseElement {
       // with a screen. A file often starts with a page of notes or of components.
       index.pages.find((p) => p.flows.length > 0 && p.frames.length > 0) ??
       index.pages.find((p) => p.frames.length > 0);
-    if (!page) return;
-    this.runtime = new Runtime(page, this.getAttribute("flow") ?? undefined);
-    this.controlBar.load(index, page, this.runtime.flow);
-    this.showPoster(this.runtime.frame.placeholder);
-    void this.show(this.runtime.restart());
+    return page && new Runtime(page, this.getAttribute("flow") ?? undefined);
+  }
+
+  /**
+   * Starts `runtime` from its first frame: the page and flow the attributes name. Called once a
+   * document is loaded (`index` is set), then whenever `page` or `flow` changes.
+   */
+  private startPage(runtime = this.runtimeFor(this.index!)): void {
+    if (!runtime) return;
+    this.runtime = runtime;
+    this.controlBar.load(this.index!, runtime.page, runtime.flow);
+    this.showPoster(runtime.frame.placeholder);
+    void this.show(runtime.restart());
   }
 
   /** Draws what the runtime answered to an action, with its transition; nothing for no step. */
