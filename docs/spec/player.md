@@ -18,17 +18,17 @@ plugin. Vanilla custom elements in a shadow root: no UI framework.
 <folioscope-player src="/app.folio" poster="/app.folio/poster.webp" controls></folioscope-player>
 ```
 
-| Attribute  | Values                                 | Role                                                                                   |
-| ---------- | -------------------------------------- | -------------------------------------------------------------------------------------- |
-| `src`      | URL                                    | a `.folio` folder (or its `index.json`), or a `.fig`, `.sketch`, `.xd`, `.penpot` file |
-| `poster`   | URL                                    | an image shown before the prototype loads, usually `app.folio/poster.webp`             |
-| `flow`     | name or index                          | the starting flow; the first one by default                                            |
-| `page`     | name or index                          | the page; the first one by default                                                     |
-| `fit`      | `contain` (default), `none`            | scales the prototype to the element's width (and in fullscreen, its height)            |
-| `hotspots` | `on-miss` (default), `always`, `never` | shows the clickable areas; `on-miss` flashes them after a click beside them            |
-| `preload`  | `neighbors` (default), `all`, `none`   | which frames' layers are fetched ahead                                                 |
-| `controls` | boolean                                | the control bar: restart, back, page and flow pickers, fullscreen                      |
-| `fonts`    | id                                     | a shared `<folioscope-fonts id="…">` set                                               |
+| Attribute  | Values                                        | Role                                                                                   |
+| ---------- | --------------------------------------------- | -------------------------------------------------------------------------------------- |
+| `src`      | URL                                           | a `.folio` folder (or its `index.json`), or a `.fig`, `.sketch`, `.xd`, `.penpot` file |
+| `poster`   | URL                                           | an image shown before the prototype loads, usually `app.folio/poster.webp`             |
+| `flow`     | name or index                                 | the starting flow; the first one by default                                            |
+| `page`     | name or index                                 | the page; by default the first one with a flow, else the first one with a screen       |
+| `fit`      | `contain` (default), `none`                   | scales the prototype to the element's width (and in fullscreen, its height)            |
+| `hotspots` | `on-miss` (default), `always`, `never`        | shows the clickable areas; `on-miss` flashes them after a click beside them            |
+| `preload`  | `neighbors` (default), `all`, `start`, `none` | which frames' layers are fetched ahead                                                 |
+| `controls` | boolean                                       | the control bar: restart, back, page and flow pickers, fullscreen                      |
+| `fonts`    | id                                            | a shared `<folioscope-fonts id="…">` set                                               |
 
 - **Methods**: `restart()`, `back()`, `goTo(frameId)`, `registerFont(…)`.
 - **Events** (bubbling, composed): `folioscope:load` (`pages`, `flows`: how many), `folioscope:navigate` (`frame`,

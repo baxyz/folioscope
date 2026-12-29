@@ -50,6 +50,16 @@ describe("Runtime", () => {
     expect(new Runtime({ ...page, flows: [] }).frame.id).toBe("home");
   });
 
+  test("a flow the page does not have falls back to the first one", () => {
+    for (const flow of ["7", "Missing"]) {
+      const runtime = new Runtime(page, flow);
+      expect(runtime.flow).toBe(0);
+      expect(runtime.frame.id).toBe("home");
+    }
+    expect(new Runtime(page, "1").flow).toBe(1);
+    expect(new Runtime({ ...page, flows: [] }).flow).toBe(0);
+  });
+
   test("navigates, then goes back with the reversed transition", () => {
     const runtime = new Runtime(page);
     const forward = runtime.run({ type: "navigate", to: "details", transition: dissolve });

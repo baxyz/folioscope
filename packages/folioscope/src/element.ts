@@ -324,7 +324,14 @@ export class FolioscopePlayer extends BaseElement {
     if (name === "controls") this.controlBar.element.hidden = value === null;
     else if (name === "src") void this.load();
     else if (name === "fonts") this.fontsChanged();
-    else if (this.index) this.startPage();
+    else if (this.index) {
+      try {
+        this.startPage();
+      } catch (error) {
+        // The page named has no frame to start on.
+        this.emit("folioscope:error", { error });
+      }
+    }
   }
 
   /** Back to the start of the flow. */
@@ -521,19 +528,13 @@ export class FolioscopePlayer extends BaseElement {
       (pageAttr && /^\d+$/.test(pageAttr)
         ? index.pages[Number(pageAttr)]
         : index.pages.find((p) => p.name === pageAttr)) ??
-      index.pages.find((p) => p.flows.length > 0) ??
-      index.pages[0];
+      // Without a page named: the first one a designer made a prototype of, else the first one
+      // with a screen. A file often starts with a page of notes or of components.
+      index.pages.find((p) => p.flows.length > 0 && p.frames.length > 0) ??
+      index.pages.find((p) => p.frames.length > 0);
     if (!page) return;
-    const flowAttr = this.getAttribute("flow") ?? undefined;
-    this.runtime = new Runtime(page, flowAttr);
-    const flowIndex =
-      flowAttr !== undefined && /^\d+$/.test(flowAttr)
-        ? Number(flowAttr)
-        : Math.max(
-            0,
-            page.flows.findIndex((f) => f.name === flowAttr),
-          );
-    this.controlBar.load(index, page, flowIndex);
+    this.runtime = new Runtime(page, this.getAttribute("flow") ?? undefined);
+    this.controlBar.load(index, page, this.runtime.flow);
     this.showPoster(this.runtime.frame.placeholder);
     void this.show(this.runtime.restart());
   }
@@ -782,11 +783,14 @@ export class FolioscopePlayer extends BaseElement {
 
   /** The `poster` image, else the frame's baked placeholder, until the first frame is ready. */
   private showPoster(placeholder?: string): void {
-    const poster =
-      this.getAttribute("poster") ??
-      (placeholder
-        ? thumbHashToDataURL(Uint8Array.from(atob(placeholder), (c) => c.charCodeAt(0)))
-        : null);
+    let poster = this.getAttribute("poster");
+    if (!poster && placeholder) {
+      try {
+        poster = thumbHashToDataURL(Uint8Array.from(atob(placeholder), (c) => c.charCodeAt(0)));
+      } catch {
+        // Not a placeholder after all: the frame shows without one.
+      }
+    }
     if (!poster || this.root.querySelector(".poster")) return;
     const img = document.createElement("img");
     img.className = "poster";
