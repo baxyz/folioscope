@@ -4,6 +4,13 @@ All notable changes to this project are documented in this file.
 
 ## [Unreleased]
 
+The site explains [what the licence means for you](https://folioscope.baxyz.dev/license), and the
+published JavaScript names its licence and its source at the top of each file. A design file with
+no screen is now an error instead of a blank player, and `folioscope:load` also tells how many
+flows the file has: none means it holds no prototype. The player is tested in WebKit, Safari's
+engine, besides Firefox and Chromium. Shadows and blurs are drawn by resvg 0.51 and may differ by a
+hair from an earlier bake.
+
 ## [1.0.1] - 2026-11-23
 
 _No notable change._
