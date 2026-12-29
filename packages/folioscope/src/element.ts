@@ -318,13 +318,19 @@ export class FolioscopePlayer extends BaseElement {
         );
       }
       if (attempt !== this.loading) return;
+      if (!index.pages.some((page) => page.frames.length > 0)) {
+        throw new Error(`${src} has no screen to play`);
+      }
       this.index = index;
       const dpr = globalThis.devicePixelRatio ?? 1;
       this.density =
         [...index.densities].sort((a, b) => a - b).find((d) => d >= dpr) ??
         Math.max(...index.densities);
       this.startPage();
-      this.emit("folioscope:load", { pages: index.pages.length });
+      this.emit("folioscope:load", {
+        pages: index.pages.length,
+        flows: index.pages.reduce((count, page) => count + page.flows.length, 0),
+      });
     } catch (error) {
       this.emit("folioscope:error", { error });
     }
