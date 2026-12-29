@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <!-- A flip book, its first page turning over the next screen. -->
+  <rect width="64" height="64" rx="14" fill="#3451b2"/>
+  <path d="M30 17h19a4 4 0 0 1 4 4v26a4 4 0 0 1-4 4H30z" fill="#fff"/>
+  <path d="m36.5 27 11 7-11 7z" fill="#3451b2" stroke="#3451b2" stroke-width="2" stroke-linejoin="round"/>
+  <path d="M30 17 14.2 11.6A2.4 2.4 0 0 0 11 13.9v28.6a4 4 0 0 0 2.7 3.8L30 51z" fill="#a8b1ff"/>
+</svg>
