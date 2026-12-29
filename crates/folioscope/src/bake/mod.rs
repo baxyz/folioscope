@@ -26,13 +26,13 @@ pub enum RenderError {
     Encode(String),
 }
 
-/// How every SVG the bake draws is read: images come inlined (`data:`), never from a path. A
+/// Reads an SVG the bake draws: images come inlined (`data:`), never from a path. A
 /// design file is not trusted with the machine that bakes it, and `usvg` would otherwise read an
 /// image file named by an `href`.
-fn options() -> usvg::Options<'static> {
-    let mut options = usvg::Options::default();
-    options.image_href_resolver.resolve_string = Box::new(|_, _| None);
-    options
+fn parse(svg: &str) -> Result<usvg::Tree, usvg::Error> {
+    let mut resolvers = usvg::Resolvers::default();
+    resolvers.image_href.resolve_string = Box::new(|_, _, _| None);
+    usvg::Tree::from_str(svg, &usvg::Options::default(), &resolvers)
 }
 
 /// A string of a design file, as the value of an XML attribute: what would end the attribute or
@@ -132,7 +132,7 @@ pub fn rasterize(svg: &str, scale: f32) -> Result<Vec<u8>, RenderError> {
 ///
 /// Fails on invalid SVG or an empty image.
 pub fn placeholder(svg: &str) -> Result<String, RenderError> {
-    let tree = usvg::Tree::from_str(svg, &options())?;
+    let tree = parse(svg)?;
     let size = tree.size();
     // ThumbHash takes images of at most 100x100.
     let scale = (100.0 / size.width().max(size.height())).min(1.0);
@@ -146,7 +146,7 @@ pub fn placeholder(svg: &str) -> Result<String, RenderError> {
 /// The size an SVG document declares, in CSS pixels; none when it does not parse.
 #[must_use]
 pub fn svg_size(svg: &str) -> Option<(f32, f32)> {
-    let size = usvg::Tree::from_str(svg, &options()).ok()?.size();
+    let size = parse(svg).ok()?.size();
     Some((size.width(), size.height()))
 }
 
@@ -156,7 +156,7 @@ pub fn svg_size(svg: &str) -> Option<(f32, f32)> {
 ///
 /// Fails on invalid SVG, or when the scaled image is empty or too large.
 pub fn render_pixmap(svg: &str, scale: f32) -> Result<tiny_skia::Pixmap, RenderError> {
-    let tree = usvg::Tree::from_str(svg, &options())?;
+    let tree = parse(svg)?;
     let size = tree
         .size()
         .to_int_size()
