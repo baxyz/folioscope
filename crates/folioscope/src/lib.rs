@@ -16,6 +16,12 @@ pub mod xd;
 
 use std::io::{Cursor, Read};
 
+/// How deep a node may sit under its page; what is deeper is left out. A `.fig` and a `.penpot`
+/// store their nodes as a flat list that names parents or children, and the walks over the tree
+/// built from it are recursive: a file must not be able to make them run out of stack. The JSON
+/// trees of `.sketch` and `.xd` are bounded by the JSON parser, which refuses deeper nesting.
+pub(crate) const MAX_DEPTH: usize = 64;
+
 /// Version of the IR schema, written into every baked `.folio` so players can refuse
 /// incompatible files.
 pub const IR_VERSION: u32 = 1;

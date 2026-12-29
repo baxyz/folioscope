@@ -287,6 +287,72 @@ fn field<'v>(value: &'v mut Kiwi, name: &str) -> Option<&'v mut Kiwi> {
     }
 }
 
+/// The first frame of the fixture, as a node the tests can list again under another parent.
+fn first_frame(nodes: &[Kiwi]) -> Kiwi {
+    nodes
+        .iter()
+        .find(|node| node.get("type").and_then(Kiwi::as_str) == Some("FRAME"))
+        .expect("the fixture has a frame")
+        .clone()
+}
+
+/// Reads and draws a `.fig` whose nodes were tampered with: both must end.
+fn reads_and_draws(file: &figma::FigFile) {
+    let tree = Tree::new(file);
+    let document = figma::ir::to_ir(file);
+    assert!(document.pages.iter().any(|page| !page.frames.is_empty()));
+    let summary = figma::prototype::summarize(file);
+    assert!(summary.pages.iter().any(|page| !page.frames.is_empty()));
+    let markups = drawn(
+        &document,
+        &mut FigmaDraw::new(&tree, Typesetter::new(FontLibrary::default())),
+    );
+    assert!(markups.iter().any(|markup| markup.starts_with("<svg")));
+}
+
+#[test]
+fn a_node_that_is_its_own_parent_ends() {
+    let mut file = figma::decode(&fixture("figma/navigation.fig")).unwrap();
+    // A `.fig` lists its nodes flat, each naming its parent: a frame listed a second time, with
+    // itself as parent, makes a loop that a walk over the children would follow for ever.
+    let Some(Kiwi::Array(nodes)) = field(&mut file.message, "nodeChanges") else {
+        panic!("the fixture has no nodes");
+    };
+    let mut copy = first_frame(nodes);
+    let guid = copy.get("guid").unwrap().clone();
+    *field(field(&mut copy, "parentIndex").unwrap(), "guid").unwrap() = guid;
+    nodes.push(copy);
+    reads_and_draws(&file);
+}
+
+#[test]
+fn nodes_nested_without_end_are_cut_short() {
+    let mut file = figma::decode(&fixture("figma/navigation.fig")).unwrap();
+    // Ten thousand frames, each the only child of the one before: walked to the bottom, they
+    // would take more stack than a thread has.
+    let Some(Kiwi::Array(nodes)) = field(&mut file.message, "nodeChanges") else {
+        panic!("the fixture has no nodes");
+    };
+    let frame = first_frame(nodes);
+    let mut parent = frame.get("guid").unwrap().clone();
+    let first = nodes
+        .iter()
+        .filter_map(|node| node.get("guid").and_then(node_id))
+        .map(|id| id.local)
+        .max()
+        .unwrap_or(0)
+        + 1;
+    for local in first..first + 10_000 {
+        let mut copy = frame.clone();
+        *field(field(&mut copy, "guid").unwrap(), "localID").unwrap() = Kiwi::Uint(local);
+        let guid = copy.get("guid").unwrap().clone();
+        *field(field(&mut copy, "parentIndex").unwrap(), "guid").unwrap() = parent;
+        parent = guid;
+        nodes.push(copy);
+    }
+    reads_and_draws(&file);
+}
+
 #[test]
 fn a_component_that_holds_itself_ends() {
     let mut file = figma::decode(&fixture("figma/instances.fig")).unwrap();
@@ -330,17 +396,7 @@ fn a_component_that_holds_itself_ends() {
     }
     assert!(!copies.is_empty(), "the fixture has no instance to loop");
     nodes.extend(copies);
-
-    let tree = Tree::new(&file);
-    let document = figma::ir::to_ir(&file);
-    assert!(document.pages.iter().any(|page| !page.frames.is_empty()));
-    let summary = figma::prototype::summarize(&file);
-    assert!(summary.pages.iter().any(|page| !page.frames.is_empty()));
-    let markups = drawn(
-        &document,
-        &mut FigmaDraw::new(&tree, Typesetter::new(FontLibrary::default())),
-    );
-    assert!(markups.iter().any(|markup| markup.starts_with("<svg")));
+    reads_and_draws(&file);
 }
 
 #[test]
