@@ -54,10 +54,14 @@ const error = ref("");
 const missing = ref<string[]>([]);
 /** The file played has screens but no flow. */
 const still = ref(false);
-/** The font of the example: written by our generator, it does not store its letters. */
+/**
+ * The font the example needs. The example is a generated fixture (tools/fixtures), which does not
+ * store the outlines of its text as a file saved by Figma does, so its font is given with it.
+ */
 const exampleFont = ref("");
 const player = ref<HTMLElement & { registerFont(font: object): void }>();
 
+/** Plays `file` through a `blob:` URL, which the player bakes in the browser. */
 function load(file: File | undefined, font = "") {
   if (!file) return;
   exampleFont.value = font;
@@ -82,6 +86,7 @@ async function sample() {
   load(new File([await response.blob()], "trips.fig"), interUrl);
 }
 
+/** Gives the fonts picked to the player, which bakes the file again with them. */
 async function fonts(event: Event) {
   for (const file of (event.target as HTMLInputElement).files ?? []) {
     player.value?.registerFont({ data: new Uint8Array(await file.arrayBuffer()) });
@@ -89,6 +94,7 @@ async function fonts(event: Event) {
   missing.value = [];
 }
 
+// The player exists once a file is picked (`v-if="src"`): its events drive the status line.
 watch(player, async (el) => {
   await nextTick();
   if (!el) return;

@@ -3,12 +3,14 @@
   A flip book: screens drawn as simple wireframes, turned one after another. Decorative: the text
   next to it says the same. With reduced motion, the book rests on its first screen.
 
-  How it is built, so it does not jump:
-  - the pages are stacked by z-index, not by depth: planes that cross in 3D flicker where they meet,
-    and the first page crossed the second as it started to turn. Each page changes its z-index as it
-    passes the spine, so a page that lands on the left lies on top of the ones already there;
-  - the book ends by fading out and in, while the pages go back to the right unseen, instead of
-    turning back under the pile. The first frame, the rest state and the last frame are the same.
+  Two choices keep the animation from flickering or jumping:
+  - the pages are stacked by z-index, not by depth. Planes that cross in 3D flicker where they
+    meet, and stacked by depth, the first page crosses the second as it starts to turn. Each page
+    changes its z-index as it passes the spine, so a page that lands on the left lies on top of the
+    ones already there;
+  - the loop ends with the book fading out and in, while the pages go back to the right unseen:
+    turning them back would pass them under the pile. The first frame, the rest state and the
+    last frame are the same.
 -->
 <template>
   <div class="flipbook" aria-hidden="true">

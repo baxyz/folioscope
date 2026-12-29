@@ -314,7 +314,8 @@ const onNavigate = (event: Event) => {
   screen.value = (event as CustomEvent<{ name: string }>).detail.name;
 };
 
-// Each new player: what it shows is said under it.
+// Picking a demo or toggling the outlines changes the player's `key`, so Vue makes a new element:
+// listen on it for the screen it shows, which the page names next to the toggle.
 watch(
   [currentId, outlined],
   async () => {
