@@ -4,6 +4,22 @@ All notable changes to this project are documented in this file.
 
 ## [Unreleased]
 
+A design file is read with more distrust. A `.fig` whose nodes loop or nest without end, components
+or symbols nested without end, a schema made to exhaust memory and text with measures that are not
+numbers now all end with a prototype or an error, never a crash or a bake that does not finish. An
+SVG layer is refused when it holds a CSS escape, a quoted address or `xml:base`. A frame whose layer
+is too large for WebP is left out and reported, instead of failing the whole bake.
+
+The player plays on with whatever timing an `index.json` holds, keeps the prototype on screen when
+the next `src` fails to load, and starts on a page that has a screen. The Vite plugin serves its
+prototypes under the site's `base` in dev, bakes a design file again in `vite build --watch`, and no
+longer reads back a cache that was written half-way. `folioscope render` and `folioscope bake` treat
+wrong arguments the same way (exit code 2), and what `inspect` prints of a file cannot carry
+terminal control characters.
+
+For contributors: a [contributing guide](https://github.com/baxyz/folioscope/blob/main/CONTRIBUTING.md), issue templates, and comments written
+for whoever reads the code for the first time.
+
 ## [1.1.0] - 2026-12-29
 
 The site explains [what the licence means for you](https://folioscope.baxyz.dev/license), and the
