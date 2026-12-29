@@ -570,9 +570,10 @@ impl Svg<'_, '_> {
                 continue;
             };
             let fill = list(&run["fills"]).next();
-            let color = fill
-                .and_then(|f| f["fillColor"].as_str())
-                .unwrap_or("#000000");
+            let color = attr(
+                fill.and_then(|f| f["fillColor"].as_str())
+                    .unwrap_or("#000000"),
+            );
             let opacity = fill.and_then(|f| f["fillOpacity"].as_f64()).unwrap_or(1.0);
             // `textDecoration` is a CSS shorthand (`underline rgba(…)`): the lines are
             // rectangles placed from the font size, as in `Typesetter::set_rich`.

@@ -8,7 +8,7 @@ use std::io::{Cursor, Read, Write};
 
 use folioscope::bake::draw::{Draw, FigmaDraw};
 use folioscope::bake::folio::{BakeOptions, bake_file_into};
-use folioscope::bake::fonts::FontLibrary;
+use folioscope::bake::fonts::{FontHints, FontLibrary};
 use folioscope::bake::penpot::PenpotDraw;
 use folioscope::bake::sketch::SketchDraw;
 use folioscope::bake::svg_safe;
@@ -96,7 +96,19 @@ fn drawn(document: &Document, draw: &mut dyn Draw) -> Vec<String> {
 /// Everything the bake would draw of the file: see [`drawn`]. `None` when the file no longer
 /// decodes, or is a `.fig` (the tests here rewrite JSON).
 fn markups(archive: &[u8]) -> Option<Vec<String>> {
-    let typesetter = || Typesetter::new(FontLibrary::default());
+    // One font that answers to every family, so that the text is drawn too, whatever a tampered
+    // file calls its fonts.
+    let typesetter = || {
+        let mut fonts = FontLibrary::default();
+        let hints = FontHints {
+            matches: vec!["*".to_owned()],
+            ..FontHints::default()
+        };
+        fonts
+            .add_with("Inter-Latin.ttf", &fixture("fonts/Inter-Latin.ttf"), &hints)
+            .unwrap();
+        Typesetter::new(fonts)
+    };
     Some(match detect(archive)? {
         Format::Penpot => {
             let file = penpot::decode(archive).ok()?;
