@@ -1,4 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+// The lite player's drawing: builds the DOM of a frame from a `.folio` (images, hotspots,
+// scrollers, interactive components) and plays the transitions with the Web Animations API. It
+// keeps no navigation state: the element (element.ts) passes it handlers, and the runtime
+// (runtime.ts) decides what they lead to.
 import { spring, toCssLinear } from "helpers4/animation";
 import { prefersReducedMotion } from "helpers4/browser";
 import type {
@@ -17,6 +21,7 @@ import type {
 /** A hold lasts while the pointer hovers its hotspot, or until the press is released. */
 export type HoldKind = "hover" | "press";
 
+/** What a frame's hotspots call; the element gives them, a component wraps them for its states. */
 export interface FrameHandlers {
   /** Runs an action: a click, a pointer entering or leaving; `bounds` is the hotspot's. */
   action: (action: Action, bounds: Rect) => void;
@@ -89,6 +94,7 @@ export function renderFrame(
       parent = content;
     }
     parent.append(img);
+    // A sticky layer sits in a scroller's content, whose parent is the scroller itself.
     if (layer.sticky) stick(img, layer.bounds, parent.parentElement!);
   }
   for (const hotspot of frame.hotspots) {
@@ -186,8 +192,9 @@ function renderHotspot(hotspot: Hotspot, on: FrameHandlers): HTMLElement | undef
 
 /**
  * An interactive component: the image of its current state, with that state's hotspots. A
- * "change to" swaps the state in place; while hovering or pressing, until the hover or the press
- * ends. Other actions go to the frame, their hotspot moved into the frame's coordinates.
+ * "change to" action swaps the state in place; triggered by a hover or a press, the swap lasts
+ * only until that hover or press ends. Every other action is passed on to the frame's handlers,
+ * with the hotspot's bounds moved into the frame's coordinates.
  */
 function renderComponent(
   component: FolioComponent,
@@ -204,6 +211,7 @@ function renderComponent(
     y: bounds.y + component.bounds.y,
   });
   let current = component.initial;
+  /** The variants to return to when the hovers and presses under way end, innermost last. */
   const held: string[] = [];
   let timers: ReturnType<typeof setTimeout>[] = [];
   const show = (variant: string, transition?: Transition) => {
@@ -235,7 +243,8 @@ function renderComponent(
     place(img, state.layer.bounds);
     const before = zone.querySelector("img");
     const areas = state.hotspots.flatMap((h) => renderHotspot(h, handlers) ?? []);
-    // Components nested in the state play on their own, over it; what else they do goes up.
+    // A component nested in this state swaps its own states, drawn over this state's image; its
+    // other actions come up through `handlers`, as this state's own do.
     const nested = (state.components ?? []).map((c) => renderComponent(c, layerUrl, handlers));
     zone.replaceChildren(...(before ? [before] : []), img, ...nested, ...areas);
     const reduced = prefersReducedMotion();
@@ -250,8 +259,9 @@ function renderComponent(
       return;
     }
     if (transition.kind.type === "smartAnimate" && previous?.parts && state.parts) {
-      // The parts of both states move from one to the other, in place of both images: the
-      // state left behind may be larger than the parts that shrink from it.
+      // The parts of both states move from one to the other, and both states' images are hidden
+      // meanwhile: the image of the state left behind may be larger than the parts shrinking out
+      // of it, and would show around them.
       img.style.visibility = "hidden";
       before.style.visibility = "hidden";
       void playSmart(zone, previous.parts, state.parts, transition, layerUrl).then(() => {
@@ -331,10 +341,10 @@ export async function playOverlay(
 }
 
 /**
- * Smart animate (docs/spec/player.md): over `stage`, the parts of `from` and `to` paired by name move and
- * scale from their bounds in one frame to those in the other, the second image fading in over the
- * first; parts on one side only fade out or in. Resolves when it is over; does nothing when a
- * frame has no parts or motion is reduced.
+ * Smart animate (docs/spec/player.md): over `stage`, the parts of `from` and `to` paired by name
+ * move and scale from their bounds in one frame to those in the other, the second image fading in
+ * over the first; parts on one side only fade out or in. Resolves when it is over; does nothing
+ * when a frame has no parts or motion is reduced.
  */
 export async function playSmart(
   stage: HTMLElement,
@@ -359,7 +369,10 @@ export async function playSmart(
   }
   const partnerOf = (j: number) => [...pairs].find(([, k]) => k === j)?.[0];
   const moves: [HTMLElement, Keyframe[]][] = [];
-  /** The element of each part: `from[i]`, `to[j]` (none when a box of `from` stands for both). */
+  /**
+   * The element drawn for each part, by its index in `from` and in `to`. A part of `to` has none
+   * when it is a plain box paired with another: the box made for `from` is animated into it.
+   */
   const fromEls: HTMLElement[] = [];
   const toEls: (HTMLElement | undefined)[] = [];
   for (const [i, part] of from.parts.entries()) {
@@ -422,9 +435,13 @@ export async function playSmart(
   layer.remove();
 }
 
+/** One part of a frame or of a component state, as smart animate pairs and moves them. */
 export type Part = NonNullable<FolioFrame["parts"]>[number];
 
-/** Parts moved by `origin`: an overlay's, from its frame's corner to the screen's. */
+/**
+ * The same parts, moved by `origin`. An overlay's parts are relative to its own frame: moved by
+ * the overlay's position, they are in the screen's coordinates.
+ */
 export function shifted(parts: Part[] | undefined, origin: Point): Part[] | undefined {
   return parts?.map((part) => ({
     ...part,
@@ -542,7 +559,8 @@ export async function play(
   const kind = transition.kind;
   const animations: Animation[] = [];
   const slide = (side: Side, sign: number) => offset(side, sign);
-  // Slides move the screen underneath a little too, the other way; moves leave it in place.
+  // A slide also moves the screen underneath, a little and the other way; a "move in" or "move
+  // out" leaves it in place.
   const parallax = kind.type === "slideIn" || kind.type === "slideOut" ? PARALLAX : 0;
   switch (kind.type) {
     case "slideIn":
@@ -596,12 +614,14 @@ export async function play(
         );
       break;
     default:
-      // Dissolve; smart animate and unknown kinds fall back to it until they are supported.
+      // Dissolve. Kinds this player does not know also end up here, and so does smart animate
+      // when a frame has no parts (with parts, the element calls `playSmart` instead).
       animations.push(incoming.animate([{ opacity: 0 }, { opacity: 1 }], options));
   }
   await Promise.all(animations.map((a) => a.finished.catch(() => undefined)));
 }
 
+/** Positions and sizes an absolutely placed element. */
 function place(
   el: HTMLElement,
   box: { x: number; y: number; width: number; height: number },
@@ -637,6 +657,7 @@ function timing(transition: Transition): { duration: number; easing: string } {
   return { duration: transition.durationMs, easing: easing(transition) };
 }
 
+/** The CSS easing of a transition that is not a spring; unknown curves ease out. */
 function easing(transition: Transition): string {
   const e = transition.easing;
   switch (e.type) {

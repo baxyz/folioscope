@@ -6,6 +6,7 @@ import { fetchOrThrow } from "helpers4/fetch";
 import { fontFaces, needed } from "./fonts.ts";
 import type { BakeMessage, BakeRequest, FontDeclaration } from "./index.ts";
 
+/** What wasm/folioscope_wasm.js exports: the glue wasm-bindgen generates for folioscope-wasm. */
 interface Glue {
   default(init: { module_or_path: URL }): Promise<unknown>;
   bake(
@@ -18,10 +19,13 @@ interface Glue {
   families(input: Uint8Array): string[];
 }
 
-/** Bumped when the bake's output changes, so stale entries are not reused. */
+/**
+ * Part of every cache entry's address. Raise it when the bake's output changes for the same
+ * input, so entries stored by an earlier version are not read back.
+ */
 const CACHE_VERSION = "6";
 const store = createFileStore("folioscope");
-/** Where the cache keeps the fonts the bake lacked, with the files. */
+/** The name under which a cache entry keeps the fonts the bake lacked, next to the files. */
 const MISSING_FONTS = "missing-fonts.json";
 
 const post = (message: BakeMessage, transfer: Transferable[] = []) =>
@@ -59,7 +63,8 @@ async function loadFonts(declared: FontDeclaration[]) {
       return { name, bytes, hint };
     }),
   );
-  // In the order they were declared: the first of two equal fonts wins, whatever came first.
+  // Collected in the order the fonts were declared, not the order their downloads ended: the
+  // bake takes the first font that suits a text.
   const fonts = new Map<string, Uint8Array>();
   const hints: { name: string }[] = [];
   const failed: string[] = [];
@@ -71,11 +76,13 @@ async function loadFonts(declared: FontDeclaration[]) {
   return { fonts, hints, failed };
 }
 
+/** Answers one request: from the cache when this file was baked before, else by baking it. */
 async function bake({ url, density, fonts: declared }: BakeRequest): Promise<void> {
   post({ type: "progress", value: "download" });
   const source = new Uint8Array(await (await fetchOrThrow(url)).arrayBuffer());
-  // What decides the bake: the file, and the fonts as the page declares them (by URL), so a
-  // second visit reads the cache without loading the WebAssembly.
+  // The cache key covers what decides the result: the file's bytes, the density, and the fonts
+  // as the page declares them. Fonts given by URL are keyed by that URL, not by their bytes: a
+  // second visit can then read the cache without fetching the fonts or loading the WebAssembly.
   const declarations = await Promise.all(
     declared.map(async (font) => ({
       ...font,
@@ -182,6 +189,7 @@ async function expand(declared: FontDeclaration[]) {
   return { fonts, failed };
 }
 
+/** Posts the result, transferring the files' buffers to the page. */
 function done(files: [string, Uint8Array][], missingFonts: string[]): void {
   post(
     { type: "result", value: { files, missingFonts } },

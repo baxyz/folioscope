@@ -6,11 +6,12 @@
  */
 import { requestWorker, type WorkerReply } from "helpers4/browser";
 
+/** The steps of an in-browser bake, reported as `folioscope:progress` events. */
 export type Stage = "download" | "fonts" | "cache" | "bake";
 
 /**
  * A font the page gives (`<folioscope-font>`, `registerFont()`): its file, by `url` or `data`, and
- * what to say about it instead of what the file says.
+ * the family, weight and style to use for it in place of the ones its file declares.
  */
 export interface FontDeclaration {
   /** Where to fetch the font file: an absolute URL. */
@@ -34,6 +35,7 @@ export interface FontDeclaration {
   css?: string;
 }
 
+/** What `bakeInBrowser` takes besides the file's URL. */
 export interface BakeInBrowserOptions {
   /** The pixel density to bake, 1 or 2: one is enough for the screen at hand. */
   density: number;
@@ -42,6 +44,7 @@ export interface BakeInBrowserOptions {
   onProgress?: (stage: Stage) => void;
 }
 
+/** The result of `bakeInBrowser`. */
 export interface BakedInBrowser {
   /** The `.folio` folder's files by path: `index.json`, `layers/…`. */
   files: Map<string, Uint8Array>;
@@ -49,14 +52,17 @@ export interface BakedInBrowser {
   missingFonts: string[];
 }
 
-/** Requests from the page to the worker. */
+/** The one message the page posts to the worker: what to bake. */
 export interface BakeRequest {
   url: string;
   density: number;
   fonts: FontDeclaration[];
 }
 
-/** What the worker bakes: the files of the `.folio` folder, as pairs for a transfer. */
+/**
+ * What the worker answers: the files of the `.folio` folder as `[path, bytes]` pairs, whose
+ * buffers are transferred to the page, not copied.
+ */
 export interface BakeResult {
   files: [string, Uint8Array][];
   missingFonts: string[];
@@ -83,9 +89,10 @@ export async function bakeInBrowser(
 }
 
 /**
- * A worker must come from the page's origin. Loaded from a CDN, the player starts a module of the
- * page's own (a blob) that imports the worker from there; the worker's WebAssembly then loads
- * from the CDN too, which allows it (CORS).
+ * Browsers only start a worker from a script of the page's origin. When the player is loaded
+ * from another origin (a CDN), the worker is started from a `blob:` module, which belongs to the
+ * page, and whose only line imports the real worker from the CDN. The worker then fetches its
+ * WebAssembly from the CDN too, which the CDN must allow with CORS headers.
  */
 function crossOriginWorker(url: URL): Worker {
   const shim = new Blob([`import ${JSON.stringify(url.href)};`], { type: "text/javascript" });

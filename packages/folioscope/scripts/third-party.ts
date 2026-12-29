@@ -13,6 +13,7 @@ import { fileURLToPath } from "node:url";
 const repo = fileURLToPath(new URL("../../../", import.meta.url));
 const pkg = fileURLToPath(new URL("../", import.meta.url));
 
+/** A crate or an npm package the published package carries. */
 interface Component {
   name: string;
   version: string;
@@ -23,6 +24,7 @@ interface Component {
   dir: string;
 }
 
+/** The part of `cargo metadata`'s output this script reads. */
 interface Metadata {
   packages: {
     id: string;
@@ -134,9 +136,11 @@ function texts(component: Component): [string, string][] {
     .toSorted(([a], [b]) => a.localeCompare(b));
 }
 
+/** Orders components by name, then version, so the file is the same on every run. */
 const by = (a: Component, b: Component) =>
   a.name.localeCompare(b.name) || a.version.localeCompare(b.version);
 
+/** A Markdown table of the components; e-mail addresses are left out of the authors. */
 function table(components: Component[]): string {
   const rows = components.toSorted(by).map((c) => {
     const authors = c.authors
@@ -153,7 +157,8 @@ function table(components: Component[]): string {
 const rust = crates();
 const npm = bundled();
 
-// The same text is written once, with everything that ships it.
+// Many components ship the same licence text (MIT, Apache-2.0): each distinct text is written
+// once, under the names of all the components that ship it.
 const shared = new Map<string, { text: string; users: Set<string> }>();
 for (const component of [...npm, ...rust].toSorted(by)) {
   for (const [, text] of texts(component)) {
@@ -164,6 +169,7 @@ for (const component of [...npm, ...rust].toSorted(by)) {
   }
 }
 
+/** A code block around `text`, with a fence longer than any run of backticks inside it. */
 const fence = (text: string) => {
   const ticks = "`".repeat(Math.max(3, ...[...text.matchAll(/`+/g)].map((m) => m[0].length + 1)));
   return `${ticks}text\n${text}\n${ticks}`;

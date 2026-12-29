@@ -1,4 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+// The public module of the player: the element, its font set, the runtime and the types of a
+// `.folio`. Importing it registers `<folioscope-player>`, which is why package.json lists it in
+// `sideEffects`.
 import { FolioscopePlayer, TAG_NAME } from "./element.ts";
 
 export { FolioscopePlayer, TAG_NAME };

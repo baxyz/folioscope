@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// Builds the WebAssembly bake (crates/folioscope-wasm) into wasm/, for folioscope/vite (docs/architecture.md).
-// Needs Rust with the wasm32-unknown-unknown target and wasm-bindgen-cli at the version pinned in
-// crates/folioscope-wasm/Cargo.toml. Run before publishing; the lite player does not need it.
+// Builds the WebAssembly bake (crates/folioscope-wasm) into wasm/, for folioscope/vite and the
+// full player (docs/architecture.md). Needs Rust with the wasm32-unknown-unknown target and
+// wasm-bindgen-cli at the version pinned in crates/folioscope-wasm/Cargo.toml: the generated glue
+// only works with the wasm-bindgen crate of the same version. The lite player does not need it.
 // Then writes THIRD-PARTY-LICENSES.md: the licences of the crates that binary is made of.
 import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
@@ -22,6 +23,7 @@ execFileSync(
     "--target-dir",
     target,
   ],
+  // Built with WebAssembly SIMD (docs/spec/bake.md).
   { stdio: "inherit", env: { ...process.env, RUSTFLAGS: "-C target-feature=+simd128" } },
 );
 execFileSync(

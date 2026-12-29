@@ -48,7 +48,8 @@ export async function serve(
           ? Buffer.from(page(url.searchParams))
           : path === "/player.mjs"
             ? readFileSync(join(repo, "packages/folioscope/dist/index.mjs"))
-            : // The chunks (top-level modules) the player shares with the full player and the plugin.
+            : // The chunks (top-level modules) the player shares with the full player and
+              // the plugin.
               /^\/[^/]+\.mjs$/.test(path)
               ? readFileSync(join(repo, "packages/folioscope/dist", path))
               : // The full player's module and worker load from next to the player, the

@@ -1,4 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+// The `<folioscope-player>` custom element (docs/spec/player.md). It loads a `.folio`, or has the
+// full player (full/, imported on demand) bake a raw design file; it then asks the runtime
+// (runtime.ts, no DOM) which frame to show and draws it with lite.ts, which builds the frame's DOM
+// and plays the transitions.
 import {
   type Action,
   type FolioIndex,
@@ -30,6 +34,7 @@ import type { FontDeclaration } from "./full/index.ts";
 import { linkTarget } from "./link.ts";
 import { type OpenOverlay, Runtime, type Step } from "./runtime.ts";
 
+/** The name the element is registered under. */
 export const TAG_NAME = "folioscope-player";
 
 /** What `registerFont()` takes; the same as the attributes of `<folioscope-font>`. */
@@ -48,7 +53,10 @@ export interface FontRegistration {
   weight?: number | string;
   /** `italic` or `oblique`; anything else is upright. */
   style?: string;
-  /** A folder with a `folioscope-fonts.json` manifest: its fonts, fetched when the design uses them. */
+  /**
+   * A folder with a `folioscope-fonts.json` manifest: its fonts, fetched when the design uses
+   * them.
+   */
   base?: string;
   /** A stylesheet whose `@font-face` rules give fonts, fetched when the design uses them. */
   css?: string;
@@ -118,7 +126,8 @@ function isRaw(src: string): boolean {
   return RAW.test(src) || src.startsWith("blob:");
 }
 
-// Keeps the module importable during SSR (VitePress build, the Vite plugin), where HTMLElement is undefined.
+// Keeps the module importable where `HTMLElement` is undefined: server-side rendering (the
+// VitePress build) and Node (the Vite plugin).
 const BaseElement: typeof HTMLElement =
   globalThis.HTMLElement ?? (class {} as unknown as typeof HTMLElement);
 
@@ -160,14 +169,16 @@ export class FolioscopePlayer extends BaseElement {
     "controls",
     "fonts",
   ];
-  // `poster`, `fit`, `preload` and `hotspots` are read when needed, so changing them needs no
-  // callback.
+  // `poster`, `fit`, `preload` and `hotspots` are not observed: they are read each time they are
+  // needed, so a change applies from the next frame shown, without a callback.
 
   private readonly root: ShadowRoot;
   private readonly viewport: HTMLElement;
   private readonly stage: HTMLElement;
+  /** The state of the page being played; set once a document is loaded. */
   private runtime?: Runtime;
   private index?: FolioIndex;
+  /** URL of the `.folio` folder, ending with `/`; empty when the files are in `blobs`. */
   private base = "";
   /** The `src` loaded or loading. */
   private loadedSrc?: string;
@@ -182,13 +193,22 @@ export class FolioscopePlayer extends BaseElement {
   private baking = false;
   /** Files baked in the browser, as `blob:` URLs by path, when `src` is a raw design file. */
   private readonly blobs = new Map<string, string>();
+  /** The density of the layers fetched: the smallest baked one that covers the screen's. */
   private density = 1;
+  /** The element of the screen in the stage, below any overlay. */
   private shown?: HTMLElement;
   /** The frame `shown` draws, for smart animate. */
   private shownFrame?: FolioFrame;
+  /** The "after delay" interactions of the frame on top, waiting to run. */
   private timers: ReturnType<typeof setTimeout>[] = [];
+  /**
+   * Counts the calls to `load()`. A load keeps the value it started with and gives up after an
+   * `await` when the counter has moved on: `src` changed in the meantime.
+   */
   private loading = 0;
+  /** The page whose frames `preload="all"` has already fetched. */
   private preloadedPage?: FolioIndex["pages"][number];
+  /** Counts the calls to `show()`, as `loading` does for `load()`: the latest navigation wins. */
   private showing = 0;
   private resize?: ResizeObserver;
   private readonly controlBar: Controls;
@@ -219,7 +239,8 @@ export class FolioscopePlayer extends BaseElement {
         .some((el) => el instanceof HTMLElement && el.classList.contains("hotspot"));
       if (missed && (this.getAttribute("hotspots") ?? "on-miss") === "on-miss") {
         this.viewport.classList.remove("flash");
-        this.viewport.getBoundingClientRect(); // restarts the animation
+        // Reading the layout between removing and adding the class makes the animation restart.
+        this.viewport.getBoundingClientRect();
         this.viewport.classList.add("flash");
       }
     });
@@ -260,7 +281,8 @@ export class FolioscopePlayer extends BaseElement {
 
   connectedCallback(): void {
     // A framework builds the element, sets its attributes, then inserts it: `controls` was not
-    // there yet when the constructor ran, and the callback ignores changes while disconnected.
+    // there yet when the constructor ran, and `attributeChangedCallback` ignores changes while
+    // the element is disconnected.
     this.controlBar.element.hidden = !this.hasAttribute("controls");
     this.fontObserver ??= new MutationObserver(() => this.fontsChanged());
     this.fontObserver.observe(this, { childList: true, attributes: true, subtree: true });
@@ -293,18 +315,21 @@ export class FolioscopePlayer extends BaseElement {
     if (this.runtime) void this.show(this.runtime.restart());
   }
 
+  /** Back to the previous screen, or closes the overlay opened last. */
   back(): void {
     if (this.runtime) void this.show(this.runtime.back());
   }
 
+  /** Shows the frame with this id, of the current page. */
   goTo(frameId: string): void {
     if (this.runtime) void this.show(this.runtime.goTo(frameId));
   }
 
+  /** Loads `src` and starts its first page; reports a failure as `folioscope:error`. */
   private async load(): Promise<void> {
     const src = this.src;
     // Upgrading an element already in the page calls both attributeChangedCallback and
-    // connectedCallback: one load per source.
+    // connectedCallback, hence the check: one load per source.
     if (!src || src === this.loadedSrc) return;
     this.loadedSrc = src;
     const attempt = ++this.loading;
@@ -344,7 +369,7 @@ export class FolioscopePlayer extends BaseElement {
       : src.endsWith("/")
         ? src
         : `${src}/`;
-    // Retried on a network error or a 5xx; a 404 fails at once.
+    // `fetchJson` retries on a network error or a 5xx response; a 404 fails at once.
     return fetchJson<FolioIndex>(`${this.base}index.json`);
   }
 
@@ -353,7 +378,8 @@ export class FolioscopePlayer extends BaseElement {
    * `app.folio/`), else baked here by the full player, loaded on demand.
    */
   private async loadRaw(src: string, attempt: number): Promise<FolioIndex | undefined> {
-    // A dropped file (`blob:`) has no folder next to it.
+    // Only a file named by its extension can have a baked folder next to it: a dropped file
+    // (`blob:`) cannot.
     const sibling = src.replace(RAW, ".folio/");
     const found = RAW.test(src)
       ? await fetch(`${sibling}index.json`).catch(() => undefined)
@@ -363,7 +389,8 @@ export class FolioscopePlayer extends BaseElement {
       this.base = sibling;
       return (await found.json()) as FolioIndex;
     }
-    // The fonts are children of the element: the parser may not have reached them yet.
+    // The fonts are `<folioscope-font>` children of the element: while the document is still
+    // being parsed, the parser may not have reached them yet.
     if (document.readyState === "loading") {
       await new Promise((resolve) =>
         document.addEventListener("DOMContentLoaded", resolve, { once: true }),
@@ -410,7 +437,8 @@ export class FolioscopePlayer extends BaseElement {
   }
 
   set fonts(set: FolioscopeFontSet | string | undefined) {
-    // Frameworks set attributes as properties when the element has one: the `fonts` attribute.
+    // A framework that finds a `fonts` property on the element assigns to it instead of setting
+    // the attribute: a string is the id the `fonts` attribute takes.
     if (typeof set === "string") {
       this.setAttribute("fonts", set);
       return;
@@ -463,6 +491,10 @@ export class FolioscopePlayer extends BaseElement {
     this.blobs.clear();
   }
 
+  /**
+   * Starts the page and flow the attributes name, from its first frame. Called once a document
+   * is loaded (`index` is set), then whenever `page` or `flow` changes.
+   */
   private startPage(): void {
     const index = this.index!;
     const pageAttr = this.getAttribute("page");
@@ -487,6 +519,7 @@ export class FolioscopePlayer extends BaseElement {
     void this.show(this.runtime.restart());
   }
 
+  /** Draws what the runtime answered to an action, with its transition; nothing for no step. */
   private async show(step: Step | undefined): Promise<void> {
     if (!step) return;
     // A newer navigation supersedes this one; the runtime already holds the latest state.
@@ -559,7 +592,9 @@ export class FolioscopePlayer extends BaseElement {
     const transition = top?.transition ?? step.transition;
     const swapped = closing && opening && this.overlayParts(closing, opening);
     if (transition?.kind.type === "smartAnimate" && swapped) {
-      // A swap with smart animate: the parts of both overlays move from one to the other.
+      // A swap with smart animate: the parts of both overlays move from one to the other, while
+      // both overlays' own frames are hidden. `swapped` is only set when both exist, and
+      // `renderOverlay` always gives an overlay a `.sheet`.
       const sheet = opening!.querySelector<HTMLElement>(".sheet")!;
       sheet.style.visibility = "hidden";
       closing!.querySelector<HTMLElement>(".sheet")!.style.visibility = "hidden";
@@ -579,7 +614,10 @@ export class FolioscopePlayer extends BaseElement {
     return shown[shown.length - 1] ?? this.shown;
   }
 
-  /** The parts of a closing and an opening overlay, in the screen's coordinates, when both have. */
+  /**
+   * The smart-animate parts of a closing and an opening overlay, in the screen's coordinates;
+   * `undefined` unless both overlays have parts.
+   */
   private overlayParts(closing: HTMLElement, opening: HTMLElement): [Part[], Part[]] | undefined {
     const frames = this.runtime?.page.frames ?? [];
     const partsOf = (layer: HTMLElement) => {
@@ -604,7 +642,8 @@ export class FolioscopePlayer extends BaseElement {
         const origin = { ...bounds, x: bounds.x + at.x, y: bounds.y + at.y };
         void this.show(this.runtime?.run(action, origin));
         if (action.type === "openUrl") {
-          // Only web, e-mail and phone links: the design file must not run code in the page.
+          // `linkTarget` lets through web, e-mail and phone links only: a design file must not
+          // run code in the page (`javascript:`, `data:`).
           const target = linkTarget(action.url, document.baseURI);
           if (target) window.open(target, action.newTab ? "_blank" : "_self", "noopener");
         }
@@ -624,7 +663,8 @@ export class FolioscopePlayer extends BaseElement {
     const backdrop = document.createElement("div");
     backdrop.className = "backdrop";
     if (settings.backdrop) backdrop.style.background = settings.backdrop;
-    // The screen below does not react while an overlay is open.
+    // The backdrop covers the whole screen, so the screen below does not react while an overlay
+    // is open, whether or not a click on it closes the overlay.
     backdrop.addEventListener("click", () => {
       if (settings.closeOnClickOutside) void this.show(this.runtime?.close());
     });
@@ -643,6 +683,7 @@ export class FolioscopePlayer extends BaseElement {
     return layer;
   }
 
+  /** Shows an action's frame while a hover or a press lasts; `bounds` is the hotspot's. */
   private hold(action: Action, kind: HoldKind, bounds: Rect): void {
     const step = this.runtime?.hold(action);
     if (!step) return;
@@ -654,7 +695,7 @@ export class FolioscopePlayer extends BaseElement {
   private release(ends: (hold: { kind: HoldKind; bounds: Rect }) => boolean): void {
     const runtime = this.runtime;
     if (!runtime) return;
-    // A navigation, back or restart drops every hold in the runtime.
+    // A navigation, back or restart drops every hold in the runtime: forget them here too.
     this.holds.length = Math.min(this.holds.length, runtime.holding);
     let step: Step | undefined;
     while (this.holds.length > 0 && ends(this.holds.at(-1)!)) {
@@ -715,6 +756,7 @@ export class FolioscopePlayer extends BaseElement {
     }
   }
 
+  /** The pages that have at least one frame: the ones the page picker lists. */
   private playablePages() {
     return this.index?.pages.filter((p) => p.frames.length > 0) ?? [];
   }
@@ -758,6 +800,7 @@ export class FolioscopePlayer extends BaseElement {
     style.setProperty("--y", `${y}px`);
   }
 
+  /** Where a layer's image is: a file of the `.folio` folder, or of the in-browser bake. */
   private layerUrl(layer: Layer): string {
     const path =
       layer.format === "svg"
@@ -771,12 +814,17 @@ export class FolioscopePlayer extends BaseElement {
     this.timers = [];
   }
 
+  /** Dispatches an event that bubbles and crosses shadow roots, so a page can listen anywhere. */
   private emit(type: string, detail: object): void {
     this.dispatchEvent(new CustomEvent(type, { detail, bubbles: true, composed: true }));
   }
 }
 
-/** Key codes of the modifier keys, which a key trigger lists with the key they go with. */
+/**
+ * The modifier keys by key code (Shift, Control, Alt, and both Meta keys), each with the test
+ * that tells whether it is held. A key trigger lists its modifiers among its `codes`, next to
+ * the key itself.
+ */
 const MODIFIERS: Record<number, (event: KeyboardEvent) => boolean> = {
   16: (e) => e.shiftKey,
   17: (e) => e.ctrlKey,
