@@ -97,7 +97,7 @@ slow. Give a bake of files from strangers limits on memory and time, as for any 
 The command line and the `.folio` folders it writes follow semantic versioning from 1.0. The
 library does not yet: its modules are public so that the WebAssembly bindings and the tests reach
 them, and `folioscope::bake` above all still moves with the formats. A minor release may change
-it; pin the version (`folioscope = "=1.0.0"`) if you build on it, and read the
+it; pin the exact version (`folioscope = "=x.y.z"`) if you build on it, and read the
 [changelog](https://github.com/baxyz/folioscope/blob/main/CHANGELOG.md) before you move.
 
 ## License
