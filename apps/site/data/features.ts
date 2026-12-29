@@ -17,7 +17,10 @@ export const FORMATS: { id: Format; name: string }[] = [
 export type Status =
   /** Tested, and checked in the real design tool or on a real file. */
   | { status: "works"; test: string; note?: string }
-  /** Tested on files we generated, not yet checked in the real tool or on a real file. */
+  /**
+   * Tested on generated fixtures only (tools/fixtures), not yet checked in the real tool or on a
+   * real file.
+   */
   | { status: "unverified"; test: string; missing: string; note?: string }
   /** Not done: `missing` says what it needs (often a file to test it with). */
   | { status: "todo"; missing: string }
@@ -42,8 +45,9 @@ const unverified = (test: string, missing: string, note?: string): Status => ({
 const todo = (missing: string): Status => ({ status: "todo", missing });
 const na: Status = { status: "na" };
 
+/** The end-to-end scenario several features share as their proof. */
 const NAV = "e2e: the hotspot navigates to Details, with its transition";
-/** What would validate a feature drawn from our own files only, per format. */
+/** What would validate a feature that only generated fixtures cover so far, per format. */
 const FIG_CHECK = "a .fig file using it, to compare with Figma's own rendering";
 const SKETCH_CHECK = "a .sketch file using it, to compare with Sketch's or Lunacy's rendering";
 const PENPOT_CHECK = "a Penpot file using it, to compare with Penpot's own rendering";

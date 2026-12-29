@@ -85,7 +85,8 @@ const Cell = defineComponent({
     return () => {
       const s = props.status ?? ({ status: "na" } as Status);
       const text = details(s);
-      // A plain "plays" or "not in the format" says it all; the others have more to say.
+      // Only a cell with more to say than its symbol gets a tooltip and a tab stop: one with a
+      // note, or with something still to do or to validate.
       const hasMore = s.status === "unverified" || s.status === "todo" || ("note" in s && !!s.note);
       return h(
         "span",

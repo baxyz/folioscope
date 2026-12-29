@@ -112,6 +112,8 @@ import { nextTick, onBeforeUnmount, ref } from "vue";
 const EMBED =
   "https://www.figma.com/embed?embed_host=share&url=https%3A%2F%2Fwww.figma.com%2Fproto%2FAFb4Uyz4Z98S1E6WBnI4gF%2FCO%25E2%2582%2582%3Fnode-id%3D501-9511%26node-type%3DCANVAS%26scaling%3Dcontain%26content-scaling%3Dresponsive%26page-id%3D101%253A4709%26starting-point-node-id%3D501%253A9511";
 const FOLIO = "/examples/co2.folio";
+// A page cannot count what a cross-origin iframe downloads: these two figures were measured by
+// hand, once; the note under the comparison says when and how.
 const FIGMA_MB = 23.4;
 const FIGMA_REQUESTS = 240;
 
@@ -122,6 +124,7 @@ const figma = ref<number | null>(null);
 const ours = ref<number | null>(null);
 const bytes = ref<number | null>(null);
 
+/** When Play was pressed, and the pending animation frame of the running clock. */
 let t0 = 0;
 let frame = 0;
 const now = () => performance.now() - t0;
@@ -145,6 +148,7 @@ function shown() {
   bytes.value = entries.reduce((sum, e) => sum + (e.transferSize || e.encodedBodySize), 0);
 }
 
+/** Starts, or starts again, both sides at once: unmounts them, resets the figures, mounts them. */
 async function play() {
   cancelAnimationFrame(frame);
   started.value = false;
