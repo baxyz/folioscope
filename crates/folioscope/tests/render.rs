@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+//! What the bake draws of a `.fig`: the SVG of a node, and its rasterization.
+
 use folioscope::figma::{decode, tree::Tree};
 
 fn navigation() -> folioscope::figma::FigFile {

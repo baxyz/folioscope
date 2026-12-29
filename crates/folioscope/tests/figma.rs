@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+//! The `.fig` importer, on the generated fixtures: their summary and their IR, as snapshots.
+//! Drawing is tested in `render.rs`.
+
 use folioscope::figma::{decode, prototype::summarize};
 
 fn fixture(name: &str) -> Vec<u8> {

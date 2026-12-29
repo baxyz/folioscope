@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-//! The `.xd` importer, on files read from `fixtures/external/xd` when the machine has them
-//! (third-party prototypes are never committed; see `fixtures/README.md`).
+//! The `.xd` importer, on the generated fixtures. One test also reads the third-party
+//! prototypes of `fixtures/external/xd/github` when the machine has them (they are never
+//! committed; see `fixtures/README.md`).
 
 use folioscope::xd::{decode, ir::to_ir, summarize};
 
@@ -100,6 +101,7 @@ fn an_overlay_opens_at_its_position() {
     assert_eq!(sheet.hotspots[0].interactions[0].action, Action::Back);
 }
 
+/// The third-party `.xd` files on this machine, with their paths; none in CI.
 fn external() -> Vec<(String, Vec<u8>)> {
     let dir = format!("{}/../../fixtures/external/xd", env!("CARGO_MANIFEST_DIR"));
     let Ok(entries) = std::fs::read_dir(format!("{dir}/github")) else {

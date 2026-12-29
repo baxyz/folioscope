@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+//! The `.penpot` importer and its drawing, on the generated fixtures.
+
 use folioscope::penpot::{decode, summarize};
 
 fn fixture() -> Vec<u8> {
