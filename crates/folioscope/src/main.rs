@@ -11,6 +11,7 @@ use std::process::ExitCode;
 use folioscope::bake::fonts::{FontHints, FontLibrary};
 
 use folioscope::figma::{self, tree::Tree};
+use folioscope::summary::printable;
 
 const USAGE: &str = "usage:
   folioscope inspect <file.fig|.sketch|.xd|.penpot>
@@ -116,7 +117,7 @@ fn render(path: &str, node: &str, out: &str, scale: &str, fonts: &[&str]) -> Res
     let svg = folioscope::bake::svg::render_node(&tree, id, Some(&mut typesetter))
         .ok_or(format!("no node {node}"))?;
     for missing in &svg.missing_fonts {
-        eprintln!("warning: no font for {missing}");
+        eprintln!("warning: no font for {}", printable(missing));
     }
     let png = folioscope::bake::rasterize(&svg.markup, scale).map_err(|e| e.to_string())?;
     let svg_path = Path::new(out).with_extension("svg");
@@ -350,21 +351,28 @@ fn bake(path: &str, out: &str, args: &BakeArgs) -> Result<(), String> {
         eprintln!(
             "note: {} pages have no flow and were left out (--all-pages keeps them): {}",
             report.skipped_pages.len(),
-            report.skipped_pages.join(", ")
+            printable(&report.skipped_pages.join(", "))
         );
     }
     for frame in &report.skipped_frames {
-        eprintln!("warning: frame {frame} is too large to be an image: left out");
+        eprintln!(
+            "warning: frame {} is too large to be an image: left out",
+            printable(frame)
+        );
     }
     for c in &report.capped_components {
         eprintln!(
             "warning: component {} in frame {} has {} states: only the first {} are baked (--max-states)",
-            c.name, c.frame, c.states, c.kept
+            printable(&c.name),
+            printable(&c.frame),
+            c.states,
+            c.kept
         );
     }
     for font in &report.missing_fonts {
         eprintln!(
-            "warning: no font for {font}: its text is left out or keeps another style (--fonts)"
+            "warning: no font for {}: its text is left out or keeps another style (--fonts)",
+            printable(font)
         );
     }
     Ok(())
