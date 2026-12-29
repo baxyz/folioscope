@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { describe, expect, test } from "vite-plus/test";
-import { fontFaces, needed } from "../src/full/fonts.ts";
+import { fontFaces, manifestFaces, needed } from "../src/full/fonts.ts";
 
 describe("fonts in the browser", () => {
   test("only the fonts the design uses are fetched", () => {
@@ -28,5 +28,38 @@ describe("fonts in the browser", () => {
         italic: undefined,
       },
     ]);
+  });
+
+  test("reads the faces of a font manifest, each fetched from the manifest's folder", () => {
+    const url = "https://example.com/fonts/folioscope-fonts.json";
+    const manifest = [
+      { family: "Brand", weight: [700, 700], italic: true, source: "Brand-BoldItalic.woff2" },
+      { family: "Flex", weight: [100, 900], italic: false, source: "sub/Flex.woff2" },
+    ];
+    expect(manifestFaces(manifest, url, ["SF Pro*"])).toEqual([
+      {
+        url: "https://example.com/fonts/Brand-BoldItalic.woff2",
+        family: "Brand",
+        match: ["SF Pro*"],
+        weight: 700,
+        italic: true,
+      },
+      {
+        url: "https://example.com/fonts/sub/Flex.woff2",
+        family: "Flex",
+        match: ["SF Pro*"],
+        weight: undefined,
+        italic: false,
+      },
+    ]);
+  });
+
+  test("a file that is not a font manifest gives no font, and does not throw", () => {
+    const url = "https://example.com/fonts/folioscope-fonts.json";
+    for (const manifest of [null, {}, "fonts", [null], [{ family: "Brand" }], [{ source: 1 }]]) {
+      expect(manifestFaces(manifest, url), JSON.stringify(manifest)).toBeUndefined();
+    }
+    // A face that says nothing of its weight is still a face.
+    expect(manifestFaces([{ family: "Brand", source: "b.ttf" }], url)?.[0]?.weight).toBeUndefined();
   });
 });

@@ -45,3 +45,30 @@ export function fontFaces(sheet: string, base: string): FontDeclaration[] {
   }
   return out;
 }
+
+/**
+ * The faces of a `folioscope-fonts.json` manifest (`folioscope fonts` writes it), as declarations:
+ * each with its family, so it is fetched only when used, and its file resolved against the
+ * manifest's own address. Nothing when `manifest` is not one.
+ */
+export function manifestFaces(
+  manifest: unknown,
+  url: string,
+  match?: string[],
+): FontDeclaration[] | undefined {
+  if (!Array.isArray(manifest)) return undefined;
+  const fonts: FontDeclaration[] = [];
+  for (const face of manifest as Record<string, unknown>[]) {
+    if (typeof face?.family !== "string" || typeof face.source !== "string") return undefined;
+    const [lightest, boldest] = Array.isArray(face.weight) ? (face.weight as unknown[]) : [];
+    fonts.push({
+      url: new URL(face.source, url).href,
+      family: face.family,
+      match,
+      // A variable font covers a range of weights: the bake reads it from the file.
+      weight: typeof lightest === "number" && lightest === boldest ? lightest : undefined,
+      italic: face.italic === true,
+    });
+  }
+  return fonts;
+}
