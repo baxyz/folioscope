@@ -98,13 +98,13 @@ file that the player bakes itself.
 
 All events bubble and cross the shadow root (`composed`), so you can listen on any ancestor.
 
-| Event                     | `detail`          | Fired when                                                         |
-| ------------------------- | ----------------- | ------------------------------------------------------------------ |
-| `folioscope:load`         | `{ pages }`       | The prototype is loaded                                            |
-| `folioscope:navigate`     | `{ frame, name }` | A screen shows (for an overlay: the overlay's screen)              |
-| `folioscope:progress`     | `{ stage }`       | A design file is being baked: `download`, `fonts`, `cache`, `bake` |
-| `folioscope:font-missing` | `{ font }`        | A design file's text needs a font that was not given               |
-| `folioscope:error`        | `{ error }`       | The prototype could not be loaded                                  |
+| Event                     | `detail`           | Fired when                                                                      |
+| ------------------------- | ------------------ | ------------------------------------------------------------------------------- |
+| `folioscope:load`         | `{ pages, flows }` | The prototype is loaded: how many pages and flows it has; no flow, no prototype |
+| `folioscope:navigate`     | `{ frame, name }`  | A screen shows (for an overlay: the overlay's screen)                           |
+| `folioscope:progress`     | `{ stage }`        | A design file is being baked: `download`, `fonts`, `cache`, `bake`              |
+| `folioscope:font-missing` | `{ font }`         | A design file's text needs a font that was not given                            |
+| `folioscope:error`        | `{ error }`        | The prototype could not be loaded                                               |
 
 ### Styling
 

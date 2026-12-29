@@ -31,7 +31,7 @@ plugin. Vanilla custom elements in a shadow root: no UI framework.
 | `fonts`    | id                                     | a shared `<folioscope-fonts id="…">` set                                               |
 
 - **Methods**: `restart()`, `back()`, `goTo(frameId)`, `registerFont(…)`.
-- **Events** (bubbling, composed): `folioscope:load` (`pages`), `folioscope:navigate` (`frame`,
+- **Events** (bubbling, composed): `folioscope:load` (`pages`, `flows`: how many), `folioscope:navigate` (`frame`,
   `name`), `folioscope:error` (`error`), `folioscope:progress` (`stage`: `download`, `fonts`,
   `cache`, `bake`), `folioscope:font-missing` (`font`).
 - **Styling**: CSS parts (`controls`…) and custom properties
