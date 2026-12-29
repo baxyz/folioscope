@@ -47,14 +47,21 @@ export class Runtime {
   /** Frames left by a hover or press still under way, innermost last; `back` skips them. */
   private held: string[] = [];
   private readonly start: string;
+  /** The index, in the page's flows, of the flow being played; 0 when the page has none. */
+  readonly flow: number;
 
   /** Starts on `flow` (name or index), else the page's first flow, else its first frame. */
   constructor(page: FolioPage, flow?: string) {
     this.page = page;
     this.frames = new Map(page.frames.map((f) => [f.id, f]));
-    const byIndex = flow !== undefined && /^\d+$/.test(flow) ? page.flows[Number(flow)] : undefined;
-    const chosen = byIndex ?? page.flows.find((f) => f.name === flow) ?? page.flows[0];
-    const start = chosen?.start ?? page.frames[0]?.id;
+    const byIndex = flow !== undefined && /^\d+$/.test(flow) && page.flows[Number(flow)];
+    this.flow = byIndex
+      ? Number(flow)
+      : Math.max(
+          0,
+          page.flows.findIndex((f) => f.name === flow),
+        );
+    const start = page.flows[this.flow]?.start ?? page.frames[0]?.id;
     if (start === undefined || !this.frames.has(start))
       throw new Error(`page "${page.name}" has no frame to start on`);
     this.start = start;
