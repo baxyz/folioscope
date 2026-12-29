@@ -3,7 +3,7 @@ layout: home
 hero:
   name: Folioscope
   text: Flip through your prototypes.
-  tagline: Not a viewer for design files, a player for their prototypes. Your visitors click through the screens as the designer linked them, from a .fig, .sketch, .xd or .penpot file, on your own site. No account, no licence, no third-party service.
+  tagline: Not a viewer for design files, a player for their prototypes. Your visitors click through the screens as the designer linked them, from a .fig, .sketch, .xd or .penpot file, on your own site. No account, no design tool, no third-party service.
   actions:
     - theme: brand
       text: Get started
@@ -17,7 +17,7 @@ hero:
 features:
   - icon: <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M13 2 3 14h9l-1 8 10-12h-9l1-8z"/></svg>
     title: Instant
-    details: A prototype is baked once into light images. Visitors get the first screen in under a second, with 11 KB of JavaScript.
+    details: A prototype is baked once into light images. Visitors get the first screen in under a second, with 12 KB of JavaScript.
   - icon: <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="m4 3 7 17 2.5-7.5L21 10z"/></svg>
     title: Interactive
     details: Clicks, hovers, overlays, scrolling, flows, components and smart animate play as designed, with the keyboard too.

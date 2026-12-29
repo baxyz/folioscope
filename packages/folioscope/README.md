@@ -60,7 +60,8 @@ the WebAssembly they need. JSR packages cannot augment global types, so the tag 
 ## License
 
 [AGPL-3.0-or-later](https://github.com/baxyz/folioscope/blob/main/LICENSE). The design files you
-play remain yours; the license covers the player, not your mockups.
+play remain yours; the license covers the player, not your mockups. What that means for your site,
+commercial or not: [Licence](https://folioscope.baxyz.dev/license).
 
 Folioscope is an independent project, not affiliated with, endorsed by or sponsored by Figma,
 Sketch, Adobe or Penpot. Their names are used only to describe file compatibility.
