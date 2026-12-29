@@ -660,9 +660,7 @@ fn transition(action: &Value) -> Transition {
         None | Some("OUT_CUBIC") => Easing::EaseOut,
         Some("INOUT_CUBIC") => Easing::EaseInOut,
         Some("CUSTOM_CUBIC") => match action.get("easingFunction").map(Value::as_array) {
-            Some([x1, y1, x2, y2]) => Easing::CubicBezier {
-                points: [x1, y1, x2, y2].map(|v| v.as_f32().unwrap_or(0.0)),
-            },
+            Some([x1, y1, x2, y2]) => cubic([x1, y1, x2, y2].map(|v| v.as_f32().unwrap_or(0.0))),
             _ => Easing::EaseOut,
         },
         // The "back" curves overshoot (CSS values of easings.net, as Figma draws them).
@@ -701,7 +699,26 @@ fn transition(action: &Value) -> Transition {
     }
 }
 
+/// A custom curve, as CSS takes one: its control points stay between 0 and 1 in time. A curve
+/// with a point that is not a number eases out, as a transition that names no curve does.
+fn cubic([x1, y1, x2, y2]: [f32; 4]) -> Easing {
+    if ![x1, y1, x2, y2].iter().all(|v| v.is_finite()) {
+        return Easing::EaseOut;
+    }
+    Easing::CubicBezier {
+        points: [x1.clamp(0.0, 1.0), y1, x2.clamp(0.0, 1.0), y2],
+    }
+}
+
+/// A spring. One that could never settle (no mass, no stiffness or no damping, or a measure that
+/// is not a number) is replaced by Figma's "Gentle" preset.
 fn spring(mass: f32, stiffness: f32, damping: f32) -> Easing {
+    if ![mass, stiffness, damping]
+        .iter()
+        .all(|v| v.is_finite() && *v > 0.0)
+    {
+        return spring(1.0, 100.0, 15.0);
+    }
     Easing::Spring {
         mass,
         stiffness,
@@ -788,7 +805,31 @@ impl Affine {
 
 #[cfg(test)]
 mod tests {
-    use super::{Affine, Matrix};
+    use super::{Affine, Matrix, cubic, spring};
+    use crate::ir::Easing;
+
+    #[test]
+    fn a_curve_no_player_can_run_is_replaced() {
+        assert_eq!(
+            cubic([-1.0, -0.5, 2.0, 1.5]),
+            Easing::CubicBezier {
+                points: [0.0, -0.5, 1.0, 1.5]
+            }
+        );
+        assert_eq!(cubic([0.0, f32::NAN, 1.0, 1.0]), Easing::EaseOut);
+        let gentle = spring(1.0, 100.0, 15.0);
+        assert_eq!(spring(0.0, 100.0, 15.0), gentle);
+        assert_eq!(spring(1.0, -100.0, 15.0), gentle);
+        assert_eq!(spring(1.0, 100.0, f32::INFINITY), gentle);
+        assert_eq!(
+            spring(2.0, 300.0, 20.0),
+            Easing::Spring {
+                mass: 2.0,
+                stiffness: 300.0,
+                damping: 20.0
+            }
+        );
+    }
 
     #[test]
     fn composed_translations_add_up() {
