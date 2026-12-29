@@ -511,7 +511,7 @@ function boxFrame(part: Part): Keyframe & Record<string, string> {
     width: `${part.layer.bounds.width}px`,
     height: `${part.layer.bounds.height}px`,
     borderRadius: `${part.shape?.radius ?? 0}px`,
-    background: part.shape?.fill ?? "transparent",
+    background: colour(part.shape?.fill) ?? "transparent",
     transform: partTransform(part),
   };
 }
@@ -644,32 +644,65 @@ function offset(side: Side, sign: number): string {
   return `translate${axis}(${direction * sign * 100}%)`;
 }
 
-/** Duration and CSS easing of a transition; a spring lasts as long as it takes to settle. */
-function timing(transition: Transition): { duration: number; easing: string } {
+/** The longest a transition lasts, in milliseconds: no file holds a screen back for longer. */
+const MAX_DURATION_MS = 10_000;
+
+/**
+ * Duration and CSS easing of a transition; a spring lasts as long as it takes to settle.
+ *
+ * `Element.animate` throws on a duration or a curve it cannot take, which would leave the player
+ * between two screens. So whatever the file says, the answer is one it takes: a duration from 0 to
+ * `MAX_DURATION_MS`, and "ease-out" in place of a curve that is not one.
+ */
+export function timing(transition: Transition): { duration: number; easing: string } {
   const curve = transition.easing;
-  if (curve.type === "spring") {
-    const motion = spring(curve);
-    return {
-      duration: motion.durationMs,
-      easing: toCssLinear((t) => motion.at(t * motion.durationMs)),
-    };
+  if (curve?.type === "spring") {
+    try {
+      const motion = spring(curve);
+      const duration = Math.min(motion.durationMs, MAX_DURATION_MS);
+      const easing = toCssLinear((t) => motion.at(t * duration));
+      // Measures too large to compute with give a spring that is not a number anywhere.
+      if (duration >= 0 && !easing.includes("NaN")) return { duration, easing };
+    } catch {
+      // A spring with no mass, stiffness or damping: eased out over the duration, below.
+    }
   }
-  return { duration: transition.durationMs, easing: easing(transition) };
+  const duration = transition.durationMs;
+  return {
+    duration: Number.isFinite(duration) && duration > 0 ? Math.min(duration, MAX_DURATION_MS) : 0,
+    easing: easing(curve),
+  };
 }
 
-/** The CSS easing of a transition that is not a spring; unknown curves ease out. */
-function easing(transition: Transition): string {
-  const e = transition.easing;
-  switch (e.type) {
+/** The CSS easing of a curve that is not a spring; unknown curves ease out. */
+function easing(curve: Transition["easing"] | undefined): string {
+  switch (curve?.type) {
     case "linear":
       return "linear";
     case "easeIn":
       return "ease-in";
     case "easeInOut":
       return "ease-in-out";
-    case "cubicBezier":
-      return `cubic-bezier(${e.points.join(", ")})`;
-    default:
-      return "ease-out";
+    case "cubicBezier": {
+      const points = curve.points;
+      if (!Array.isArray(points) || points.length !== 4 || !points.every(Number.isFinite)) break;
+      // CSS only takes a curve whose control points stay between 0 and 1 in time.
+      const [x1, y1, x2, y2] = points.map((v, i) => (i % 2 ? v : Math.min(1, Math.max(0, v))));
+      return `cubic-bezier(${x1}, ${y1}, ${x2}, ${y2})`;
+    }
   }
+  return "ease-out";
+}
+
+/**
+ * `value` when it is a colour as a bake writes one: hexadecimal for a backdrop (`#rrggbbaa`),
+ * `rgb(r g b)` or `rgb(r g b / a)` for the fill of a part. Anything else an `index.json` puts in
+ * a colour's place, such as `url(…)`, is left out: a prototype loads its own layers and nothing
+ * more.
+ */
+export function colour(value: string | undefined): string | undefined {
+  return typeof value === "string" &&
+    /^(#[0-9a-f]{3,8}|rgb\(\d{1,3} \d{1,3} \d{1,3}( \/ [\d.]+)?\))$/i.test(value)
+    ? value
+    : undefined;
 }
