@@ -45,7 +45,6 @@ Or from your own server: copy the `dist/` and `wasm/` folders of the
 ## What is not under this licence
 
 - **Your design files**, and what is baked from them.
-- **The CO₂ dashboard** this site plays as an example: it is its author's, all rights reserved.
 - **The libraries Folioscope uses** keep their own licences, listed in `THIRD-PARTY-LICENSES.md` in
   the npm package and credited in
   [NOTICE](https://github.com/baxyz/folioscope/blob/main/NOTICE).
