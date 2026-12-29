@@ -219,7 +219,7 @@ export class FolioscopePlayer extends BaseElement {
         .some((el) => el instanceof HTMLElement && el.classList.contains("hotspot"));
       if (missed && (this.getAttribute("hotspots") ?? "on-miss") === "on-miss") {
         this.viewport.classList.remove("flash");
-        void this.viewport.offsetWidth; // restarts the animation
+        this.viewport.getBoundingClientRect(); // restarts the animation
         this.viewport.classList.add("flash");
       }
     });
