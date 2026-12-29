@@ -60,7 +60,7 @@ written here:
   free licence (CC BY 4.0, CC0) can join `fixtures/` with their licence next to them.
 - **Rust tests**: decoding, the IR (snapshots with `insta`), the bake. **TypeScript tests**: the
   runtime and the Vite plugin (Vitest). **End to end**: `test:e2e` bakes the fixtures and plays
-  them in Firefox; `test:budget` checks the first frame on throttled 4G in Chromium.
+  them in Firefox, `test:e2e:webkit` in WebKit (Safari's engine, no Mac needed); `test:budget` checks the first frame on throttled 4G in Chromium.
 - **The site's demos** are baked from the fixtures and committed (`apps/site/public/folio/`); CI
   bakes them again and fails when they are out of date.
 

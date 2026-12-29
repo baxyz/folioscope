@@ -24,7 +24,7 @@ import "folioscope"; // defines <folioscope-player>
 ```
 
 The player is a plain custom element: no framework, no WebAssembly, no font. It works in every
-current browser.
+current browser: CI plays it in Firefox, Chromium and WebKit, Safari's engine.
 
 ## Size and fit
 

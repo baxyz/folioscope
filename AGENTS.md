@@ -96,6 +96,7 @@ pnpm run build                                       # player package, then the 
 pnpm --filter @folioscope/site dev                   # the site on http://localhost:4323 (build the player first)
 pnpm --filter folioscope build:wasm                  # WebAssembly bake for folioscope/vite (Rust + wasm-bindgen-cli 0.2.129)
 pnpm --filter folioscope test:e2e                    # bakes a fixture and plays it in Firefox
+pnpm --filter folioscope test:e2e:webkit             # the same in WebKit, Safari's engine
 pnpm --filter folioscope test:budget                 # first frame under 1 s on throttled 4G (Chromium)
 cargo run -p folioscope -- bake <file.fig> <out.folio> [--fonts <file or folder>]
 cargo run -p folioscope -- fonts <folder>        # writes the folioscope-fonts.json manifest

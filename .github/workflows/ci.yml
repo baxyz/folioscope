@@ -56,7 +56,7 @@ jobs:
       - run: cargo deny check
 
   e2e:
-    name: E2E, budget and Vite plugin (Firefox, Chromium, WebAssembly)
+    name: E2E, budget and Vite plugin (Firefox, Chromium, WebKit, WebAssembly)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -90,11 +90,13 @@ jobs:
           rm pack.json
       - name: Vite plugin tests (need the WebAssembly bake)
         run: pnpm --filter folioscope test
-      - run: pnpm --filter folioscope exec playwright install --with-deps firefox chromium
+      - run: pnpm --filter folioscope exec playwright install --with-deps firefox chromium webkit
       - run: pnpm --filter folioscope test:e2e
+      - name: The same in WebKit, Safari's engine
+        run: pnpm --filter folioscope test:e2e:webkit
       - name: First frame in under a second on 4G
         run: pnpm --filter folioscope test:budget
-      - name: Comparison page, on the built site
+      - name: Site pages, on the built site
         run: pnpm --filter @folioscope/site test:e2e
       - name: Site demos are up to date with the fixtures and the bake
         run: |
