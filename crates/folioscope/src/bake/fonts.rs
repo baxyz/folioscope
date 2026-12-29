@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-//! Fonts given to the bake (docs/spec/bake.md): read for their family, weight and style, and matched to
-//! what a text asks for. Never the system's fonts, so a bake gives the same result everywhere.
+//! Fonts given to the bake (docs/spec/bake.md): read for their family, weight and style, and
+//! matched to what a text asks for. The system's fonts are left out, so a bake gives the same
+//! result on every machine.
 
 use std::sync::Arc;
 
@@ -34,6 +35,7 @@ fn compile(source: &str, flags: &str) -> Result<regex_lite::Regex, regex_lite::E
 use serde::{Deserialize, Serialize};
 use skrifa::FontRef;
 
+/// Why a font, or a rule given with it, was refused.
 #[derive(Debug, thiserror::Error)]
 pub enum FontError {
     #[error("{0}: not a WOFF, WOFF2, TrueType or OpenType font")]
@@ -59,8 +61,8 @@ pub struct Face {
     /// Index in a collection, 0 otherwise.
     #[serde(skip_serializing_if = "is_zero")]
     pub index: u32,
-    /// Other family names this face answers to, case-insensitively: a name, or a pattern with `*`
-    /// (any run of characters) and `?` (one character), as `SF Pro*`.
+    /// Other family names this face answers to, case-insensitively: a name, a pattern with `*`
+    /// (any run of characters) and `?` (one character) such as `SF Pro*`, or a `/regex/flags`.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub aliases: Vec<String>,
     /// The font as TrueType or OpenType (WOFF and WOFF2 decoded).
@@ -68,7 +70,9 @@ pub struct Face {
     pub data: Arc<Vec<u8>>,
 }
 
-/// What to say about a font file instead of what it says itself (`<folioscope-font family="…">`).
+/// What the caller declares about a font file, completing or overriding what the file says of
+/// itself: the `--family`, `--match`, `--weight` and `--italic` options of the command line, the
+/// attributes of `<folioscope-font>` in the browser.
 #[derive(Debug, Default, Clone, PartialEq, Deserialize)]
 pub struct FontHints {
     /// A family name the font also answers to, besides its own.
@@ -91,6 +95,7 @@ fn is_zero(index: &u32) -> bool {
 }
 
 impl Face {
+    /// The face as `skrifa` reads it; `None` when `skrifa` cannot open its bytes.
     #[must_use]
     pub fn font(&self) -> Option<FontRef<'_>> {
         FontRef::from_index(&self.data, self.index).ok()
@@ -176,8 +181,8 @@ impl FontLibrary {
         });
         let before = self.faces.len();
         for index in 0..font_count(&data).map_err(|_| error())? {
-            // A font without a name table or a family is skipped, as the others of its collection
-            // are kept.
+            // A face without a name table or a family is skipped; the other faces of its
+            // collection are still added.
             let Ok(info) = read_font_at(&data, index) else {
                 continue;
             };
@@ -202,6 +207,7 @@ impl FontLibrary {
         Ok(self.faces.len() - before)
     }
 
+    /// Every face added, in the order given.
     #[must_use]
     pub fn faces(&self) -> &[Face] {
         &self.faces
@@ -239,7 +245,8 @@ impl FontLibrary {
                 // PostScript names have no spaces: compare the aliases without theirs too.
                 squeeze(&f.family) == family
                     || f.aliases.iter().any(|alias| match parse_pattern(alias) {
-                        // A regex is matched against the name as written, then squeezed.
+                        // A regex cannot be squeezed as a glob is: it is tried on the family as
+                        // the PostScript name writes it, then on the squeezed one.
                         Pattern::RegExp { .. } => {
                             pattern_matches(alias, family_name) || pattern_matches(alias, &family)
                         }
@@ -252,14 +259,14 @@ impl FontLibrary {
     }
 }
 
-#[allow(clippy::cast_possible_truncation)] // 1 to 1000
+#[allow(clippy::cast_possible_truncation)] // font weights go from 1 to 1000
 fn narrow(weight: f64) -> f32 {
     weight as f32
 }
 
 /// Weight of a style name as design tools write it ("Semi Bold Italic" → 600).
 #[must_use]
-#[allow(clippy::cast_possible_truncation)] // 100 to 950
+#[allow(clippy::cast_possible_truncation)] // named weights go from 100 to 950
 pub fn weight_of_style(style: &str) -> f32 {
     helpers4::font::weight_of_style(style) as f32
 }

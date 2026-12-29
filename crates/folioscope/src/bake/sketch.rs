@@ -2,10 +2,15 @@
 
 //! Draws `.sketch` artboards as SVG, from their JSON layers (see `docs/format-sketch.md`).
 //!
-//! Handled: groups, shapes from their curve points (rectangles, ovals, paths, boolean groups as
-//! one path), colour, gradient and image fills, borders, drop shadows, bitmaps, symbol instances
-//! (text overrides included) and text, laid out with the fonts given (docs/spec/bake.md). Not yet: masks,
-//! blurs, blend modes, inner shadows, per-run text styles (a text takes its first run's style).
+//! Drawn: groups, shapes from their curve points (rectangles, ovals, paths, boolean groups as
+//! one path), colour, gradient and image fills, borders (centred, inside or outside), drop and
+//! inner shadows, layer and background blurs, blend modes, masks, bitmaps, symbol instances with
+//! their text and symbol overrides, and text, each run in its own style, laid out with the fonts
+//! given (docs/spec/bake.md). What is not drawn yet is listed per feature in
+//! `apps/site/data/features.ts`, the source of the site's Roadmap.
+//!
+//! No string of the file is copied into the markup: colours, paths and transforms are written
+//! from numbers (docs/spec/bake.md, "Untrusted files").
 
 use std::collections::{BTreeSet, HashMap};
 use std::fmt::Write as _;
@@ -66,13 +71,14 @@ impl<'f> SketchDraw<'f> {
     }
 }
 
-/// What of an artboard to draw.
+/// What of an artboard to draw: all of it, or one of the three layers of an artboard that
+/// scrolls (docs/spec/folio.md).
 #[derive(Clone, Copy)]
 enum Part {
     Whole,
     /// Its background, at the viewport's size.
     Background,
-    /// Its layers but the fixed ones, at the artboard's whole size.
+    /// Its layers except the fixed ones, at the artboard's whole size.
     Content,
     /// Its fixed layers only, at the viewport's size.
     Fixed,
@@ -199,16 +205,18 @@ struct Svg<'d, 'f> {
     artboard: Option<&'f Value>,
     backdrop: fx::Backdrop,
     /// Which of the artboard's own layers to draw: `(true, ids)` only those, `(false, ids)` all
-    /// but those; all when absent.
+    /// except those; all when absent.
     top: Option<(bool, Vec<String>)>,
 }
 
 impl<'f> Svg<'_, 'f> {
+    /// A new id for an element of `defs`, unique in the document.
     fn id(&mut self, prefix: &str) -> String {
         self.next_id += 1;
         format!("{}{prefix}{}", self.backdrop.prefix, self.next_id)
     }
 
+    /// Draws a layer and what it holds, in its parent's coordinates.
     fn layer(&mut self, layer: &'f Value) {
         if layer["isVisible"] == false
             || self
@@ -290,6 +298,7 @@ impl<'f> Svg<'_, 'f> {
             open += 1;
         }
         let blur = &style["blur"];
+        // Type 3 is a background blur: `background_blur` draws it.
         if blur["isEnabled"] == true && blur["type"].as_i64() != Some(3) {
             let id = self.id("b");
             fx::layer_blur(&mut self.defs, &id, f64::from(n(blur, "radius")) * 2.0);
@@ -375,7 +384,8 @@ impl<'f> Svg<'_, 'f> {
                 masked = false;
             }
             if mask && child["clippingMaskMode"].as_i64() == Some(1) {
-                // An alpha mask: the layer is drawn, and its transparency masks what follows.
+                // An alpha mask: the layer is drawn, and its transparency masks what follows. The
+                // mask's region is far larger than any artboard, so that it is never cut.
                 let start = self.body.len();
                 self.layer(child);
                 let drawn = self.body[start..].to_owned();
@@ -440,7 +450,8 @@ impl<'f> Svg<'_, 'f> {
                 r#"<rect width="{mw}" height="{mh}" fill="{rgb}" fill-opacity="{alpha}"/>"#
             );
         }
-        // Paths of nested instances grow under every instance above.
+        // An instance overrides a layer of a nested instance by the path of instance ids down
+        // to it: entering this instance adds its id to the path of every instance above.
         let own = layer["do_objectID"].as_str().unwrap_or("").to_owned();
         for (_, path) in &mut self.overrides {
             path.push(own.clone());
@@ -460,7 +471,8 @@ impl<'f> Svg<'_, 'f> {
         self.backdrop.leave();
     }
 
-    /// The value an instance above overrides `layer`'s `property` with, the outermost first.
+    /// The value an instance above overrides `layer`'s `property` with (`stringValue`,
+    /// `symbolID`); when several do, the outermost one wins.
     fn override_value(&self, layer: &Value, property: &str) -> Option<&'f str> {
         let id = layer["do_objectID"].as_str()?;
         self.overrides.iter().find_map(|(values, path)| {
@@ -812,10 +824,12 @@ fn outline(layer: &Value) -> Option<String> {
     shape_path(layer)
 }
 
+/// The layers a group, an artboard or a symbol holds, bottom first.
 fn children(layer: &Value) -> impl Iterator<Item = &Value> {
     layer["layers"].as_array().into_iter().flatten()
 }
 
+/// The fills, borders or shadows of a style that are switched on.
 fn enabled(list: &Value) -> impl Iterator<Item = &Value> {
     list.as_array()
         .into_iter()

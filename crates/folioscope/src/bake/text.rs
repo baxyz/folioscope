@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-//! Text laid out from fonts (docs/spec/bake.md), where the design file stores no glyph outlines: parley
-//! shapes the characters and breaks the lines, skrifa gives each glyph's outline, drawn as an SVG
-//! path like the outlines a `.fig` stores.
+//! Text laid out from fonts (docs/spec/bake.md), where the design file stores no glyph outlines:
+//! parley shapes the characters and breaks the lines, skrifa gives each glyph's outline, drawn as
+//! an SVG path like the outlines a `.fig` stores.
 
 use std::collections::HashSet;
 use std::fmt::Write as _;
@@ -20,6 +20,7 @@ use skrifa::{FontRef, GlyphId, MetadataProvider};
 
 use crate::bake::fonts::FontLibrary;
 
+/// How the lines of a text are aligned in its box.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum Align {
     #[default]
@@ -62,7 +63,9 @@ pub struct Span<'t> {
     pub family: &'t str,
     pub weight: f32,
     pub italic: bool,
+    /// Font size, in pixels.
     pub size: f32,
+    /// Extra space between characters, in pixels.
     pub letter_spacing: f32,
     pub underline: bool,
     pub strikethrough: bool,
@@ -91,6 +94,8 @@ pub struct SetRich {
 }
 
 impl Typesetter {
+    /// A typesetter that knows the fonts of `library` only: the system's fonts are not loaded,
+    /// so a text is laid out the same way on every machine.
     #[must_use]
     pub fn new(library: FontLibrary) -> Self {
         let mut collection = Collection::new(CollectionOptions {
@@ -116,6 +121,7 @@ impl Typesetter {
         }
     }
 
+    /// The fonts this typesetter lays text out with.
     #[must_use]
     pub fn library(&self) -> &FontLibrary {
         &self.library
@@ -134,7 +140,8 @@ impl Typesetter {
         let face = self
             .library
             .resolve(paragraph.family, paragraph.weight, paragraph.italic)?;
-        // The family as the font names itself, so the collection finds it whatever its case.
+        // The collection knows a font by its own family name, while `paragraph.family` may be
+        // one of its aliases, or differ in case.
         let family = face.family.clone();
         let mut builder = self
             .layouts
@@ -232,7 +239,8 @@ impl Typesetter {
         if let Some(height) = rich.line_height {
             builder.push_default(StyleProperty::LineHeight(LineHeight::Absolute(height)));
         }
-        // Text no span covers gets an unreachable brush, and is not drawn.
+        // A run's brush is the index of its span. Text that no span covers keeps this default,
+        // an index past the last span, and is skipped when the glyphs are drawn.
         builder.push_default(StyleProperty::Brush(usize::MAX));
         for (i, span) in rich.spans.iter().enumerate() {
             let range = span.range.clone();
@@ -310,7 +318,9 @@ impl Typesetter {
                             .draw(DrawSettings::unhinted(Size::new(size), location), &mut pen);
                     }
                 }
-                // Decorations, from the font size: below the baseline, and through the x-height.
+                // Underline and strikethrough are rectangles placed from the font size, not from
+                // the font's own metrics: one just below the baseline, one about a third of the
+                // size above it.
                 let (x, width, y) = (glyphs.offset(), glyphs.advance(), glyphs.baseline());
                 let thickness = (size / 14.0).max(1.0);
                 if style.underline.is_some() {
@@ -351,6 +361,7 @@ struct SvgPen<'d> {
 }
 
 impl SvgPen<'_> {
+    /// A point of the outline in the text's coordinates: font outlines have y pointing up.
     fn at(&self, x: f32, y: f32) -> (f32, f32) {
         (self.x + x, self.y - y)
     }

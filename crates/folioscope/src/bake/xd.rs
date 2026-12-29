@@ -2,11 +2,16 @@
 
 //! Draws `.xd` artboards as SVG, from their JSON graphics trees (see `docs/format-xd.md`).
 //!
-//! Handled: groups and clip paths, rectangles (with corner radii), circles, ellipses, lines,
-//! polygons, paths and compound shapes, colour, linear and radial gradient and image fills, borders
-//! (centred, inside and outside), drop shadows, opacity, and text, laid out with the fonts given (docs/spec/bake.md) at the
-//! positions XD stored for each line, and artboards taller than their viewport, which scroll. Not
-//! yet: blurs, text underline and strikethrough.
+//! Drawn: groups and clip paths, rectangles (with corner radii), circles, ellipses, lines,
+//! polygons, paths and compound shapes, colour, linear and radial gradient and image fills,
+//! borders (centred, inside or outside), drop shadows, object and background blurs, blend modes,
+//! opacity, and text, each run in its own style, laid out with the fonts given
+//! (docs/spec/bake.md) at the positions XD stored for each line; artboards taller than their
+//! viewport scroll. What is not drawn yet is listed per feature in `apps/site/data/features.ts`,
+//! the source of the site's Roadmap.
+//!
+//! A design file is not trusted (docs/spec/bake.md, "Untrusted files"): a string copied from
+//! the file into the markup must go through `bake::attr`, which keeps it inside its attribute.
 
 use std::collections::{BTreeSet, HashMap};
 use std::fmt::Write as _;
@@ -31,9 +36,11 @@ use crate::xd::geometry::{children, local_box, matrix};
 #[derive(Clone, Copy)]
 enum What<'a> {
     Whole,
+    /// Its own fill, without its children.
     Background,
     /// The children alone, at the size of the scrolling content.
     Content,
+    /// One of its children alone: a part for auto-animate.
     Node(&'a Value),
 }
 
@@ -133,7 +140,7 @@ impl Draw for XdDraw<'_> {
         let Some(scroll) = &frame.scroll else {
             return Ok(vec![(whole.to_owned(), bounds, false)]);
         };
-        // What shows stays in place; the artboard's children scroll over it.
+        // The artboard's own fill stays in place; its children scroll over it.
         let missing = || BakeError::MissingFrame(frame.id.clone());
         Ok(vec![
             (
@@ -222,6 +229,7 @@ struct Svg<'d, 'f> {
 }
 
 impl<'f> Svg<'_, 'f> {
+    /// A new id for an element of `defs`, unique in the document.
     fn id(&mut self, prefix: &str) -> String {
         self.next_id += 1;
         format!("{}{prefix}{}", self.backdrop.prefix, self.next_id)
@@ -245,6 +253,7 @@ impl<'f> Svg<'_, 'f> {
         );
     }
 
+    /// Draws a node and what it holds, in its parent's coordinates.
     fn node(&mut self, node: &'f Value) {
         if node["visible"] == false || self.backdrop.stops_at(node["id"].as_str().unwrap_or("")) {
             return;
@@ -382,6 +391,7 @@ impl<'f> Svg<'_, 'f> {
         );
     }
 
+    /// Draws a group's children, inside its clip path when it has one.
     fn group(&mut self, node: &'f Value) {
         let clip = self.clip(&node["style"]["clipPath"]);
         if let Some(id) = &clip {
@@ -422,6 +432,7 @@ impl<'f> Svg<'_, 'f> {
         Some(id)
     }
 
+    /// Draws a shape: its fill, then its border.
     fn shape(&mut self, node: &Value) {
         let Some(path) = shape_path(&node["shape"]) else {
             return;
@@ -675,6 +686,8 @@ impl<'f> Svg<'_, 'f> {
 struct Run {
     start: usize,
     end: usize,
+    /// What the run says of its font; where it says nothing, the segment's or the node's font
+    /// stands.
     family: Option<String>,
     style: Option<String>,
     font: Option<Value>,

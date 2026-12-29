@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-//! Layer image formats (docs/spec/folio.md, docs/spec/bake.md): lossless WebP by default, AVIF when it is much
-//! smaller (photos), and the layer's SVG itself when it holds no image or filter and weighs less
-//! than its lightest image.
+//! Layer image formats (docs/spec/folio.md, docs/spec/bake.md): lossless WebP by default, AVIF
+//! when it is much smaller (photos), and the layer's SVG itself when it holds no image or filter
+//! and weighs less than its lightest image.
 
 use resvg::tiny_skia::Pixmap;
 use serde::Serialize;
@@ -14,10 +14,12 @@ use crate::bake::RenderError;
 const AVIF_THRESHOLD: usize = 64 * 1024;
 /// AVIF replaces WebP only when it saves at least this share of the bytes.
 const AVIF_MIN_GAIN: f32 = 0.3;
+/// Out of 100. docs/spec/bake.md gives the measures behind this value and [`AVIF_SPEED`].
 const AVIF_QUALITY: f32 = 80.0;
 /// Slower than ravif's fastest, but much smaller: the bake runs once per file, at build time.
 const AVIF_SPEED: u8 = 6;
 
+/// How a layer is stored in the `.folio` folder: the `format` of a layer in `index.json`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "lowercase")]
 pub enum ImageFormat {
@@ -28,6 +30,7 @@ pub enum ImageFormat {
 }
 
 impl ImageFormat {
+    /// The extension of a layer's file in this format.
     #[must_use]
     pub fn extension(self) -> &'static str {
         match self {
@@ -52,7 +55,7 @@ pub fn encode_best(
         return Ok((ImageFormat::Webp, webp));
     }
     let avif = encode(pixmap, ImageFormat::Avif)?;
-    // Lossless sizes as usize fit in f32 well enough for a ratio.
+    // Byte counts lose precision as `f32` past 16 MB: close enough for a ratio.
     #[allow(clippy::cast_precision_loss)]
     let gain = 1.0 - avif.len() as f32 / webp.len() as f32;
     Ok(if gain >= AVIF_MIN_GAIN {
@@ -62,8 +65,8 @@ pub fn encode_best(
     })
 }
 
-/// Whether a layer may be served as its SVG (docs/spec/bake.md): it holds no image, which an SVG shown
-/// by `<img>` can only carry inlined (no AVIF, no cache of its own), and no filter (blurs,
+/// Whether a layer may be served as its SVG (docs/spec/bake.md): it holds no image, which an SVG
+/// shown by `<img>` can only carry inlined (no AVIF, no cache of its own), and no filter (blurs,
 /// shadows), which browsers draw slowly and not quite as `resvg` does.
 #[must_use]
 pub fn svg_eligible(markup: &str) -> bool {

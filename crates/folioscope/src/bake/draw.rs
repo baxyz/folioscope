@@ -141,8 +141,10 @@ impl Draw for FigmaDraw<'_, '_> {
             missing_fonts,
         } = self;
         let tree = *tree;
-        // Interactive components are left out of the frame's layers: they get their own. So are
-        // what scrolls inside the screen and what sticks.
+        // Interactive components are left out of the frame's layers: each has layers of its own.
+        // So are the contents of the frames that scroll inside the screen, and the sticky
+        // children. A component's id lists the instances from the frame down to it, joined by
+        // `;`: the last one is the node to leave out.
         let mut hidden: Vec<NodeId> = frame
             .components
             .iter()
@@ -423,8 +425,9 @@ impl Draw for FigmaDraw<'_, '_> {
     }
 }
 
-/// How deep smart animate pairs nested layers, and how many parts a frame has at most.
+/// How many levels of nested layers become parts of their own (docs/spec/folio.md).
 const PART_DEPTH: usize = 3;
+/// The most parts a frame has: the layers past it get none.
 const MAX_PARTS: usize = 80;
 
 /// The parts of `parent`'s visible children, then of theirs, each drawn without its own parts;
@@ -463,6 +466,7 @@ fn figma_parts(
                     .unwrap_or(default),
             )
         };
+        // `Matrix::new` takes SVG's order (a b c d e f): Figma's m00 m10 m01 m11 m02 m12.
         let local = Matrix::new(
             number("m00", 1.0),
             number("m10", 0.0),

@@ -5,7 +5,7 @@
 //!
 //! Where the file stores no layout, for a variant other than the one an instance shows, the bake
 //! lays out again what the instance's overrides change: texts that grow with their content, and
-//! the auto-layout frames that hug them ([`Ctx::fit`]).
+//! the auto-layout frames that hug them (`Ctx::fit`).
 
 use std::borrow::Cow;
 use std::collections::{BTreeSet, HashMap, HashSet};
@@ -26,6 +26,7 @@ mod paint;
 pub(crate) use paint::{image_size, mime};
 mod path;
 
+/// An SVG document drawn from a node, and its size in CSS pixels.
 pub struct Svg {
     pub width: f32,
     pub height: f32,
@@ -80,7 +81,7 @@ pub fn render_node_without<'t>(
 /// instances from the frame down to it) showing `variant`, through every instance's overrides.
 /// The variant it shows in the file is drawn as the instance; another variant is drawn in its
 /// place at the variant's own size, with the overrides that still apply, its texts and the
-/// auto-layout frames that hug them laid out again ([`Ctx::fit`]).
+/// auto-layout frames that hug them laid out again (`Ctx::fit`).
 #[must_use]
 pub fn render_component_state<'t>(
     tree: &'t Tree<'_>,
@@ -156,8 +157,9 @@ pub fn state_parts<'t>(
     Some((parts, std::mem::take(&mut ctx.missing_fonts)))
 }
 
-/// How deep the parts of a state go, and how many it has at most.
+/// How many levels of nested layers become parts of their own (docs/spec/folio.md).
 const PART_DEPTH: usize = 3;
+/// The most parts a state has: the layers past it get none.
 const MAX_PARTS: usize = 80;
 
 /// The node a component's state is drawn from: the instance, or another variant in its place.
@@ -270,7 +272,8 @@ fn state_context<'t, 'a>(
 pub enum Part<'f> {
     /// The frame's own fills and strokes, without its children: stays in place.
     Background,
-    /// The children but the `fixed` ones, unclipped, on a transparent canvas of `size`: scrolls.
+    /// The children except the `fixed` ones, unclipped, on a transparent canvas of `size`:
+    /// scrolls.
     Content {
         fixed: &'f [NodeId],
         size: (f32, f32),
@@ -442,6 +445,8 @@ fn render<'t>(
     render_padded(tree, node, root, hidden, size, typesetter, 0.0)
 }
 
+/// Draws `node` as `root` says, leaving out the `hidden` nodes, into a document of `size` with
+/// `pad` of room around it.
 fn render_padded<'t>(
     tree: &'t Tree<'_>,
     node: &Node<'_>,
@@ -524,7 +529,7 @@ fn svg(ctx: &Ctx<'_, '_>, size: (f32, f32)) -> Svg {
 /// for what overflows its box (strokes, shadows, blurs): the document's origin is `-pad`.
 fn svg_padded(ctx: &Ctx<'_, '_>, (width, height): (f32, f32), pad: f32) -> Svg {
     let (width, height) = (width + 2.0 * pad, height + 2.0 * pad);
-    // `0.0 - pad`, not `-pad`: no room is `0`, not `-0`.
+    // `0.0 - pad` rather than `-pad`: without padding, `-0.0` would be written `-0`.
     let origin = 0.0 - pad;
     let markup = format!(
         r#"<svg xmlns="http://www.w3.org/2000/svg" width="{width}" height="{height}" viewBox="{origin} {origin} {width} {height}"><defs>{}</defs>{}</svg>"#,
@@ -538,12 +543,17 @@ fn svg_padded(ctx: &Ctx<'_, '_>, (width, height): (f32, f32), pad: f32) -> Svg {
     }
 }
 
+/// One SVG document being drawn. `defs` collects what elements refer to by id (gradients,
+/// patterns, clips, masks, filters); `body` collects the elements, in drawing order.
 struct Ctx<'t, 'a> {
     tree: &'t Tree<'a>,
     defs: String,
     body: String,
+    /// The number of the last id given ([`Ctx::id`]).
     next_id: u32,
+    /// Nodes that are not drawn, nor their descendants.
     hidden: Vec<NodeId>,
+    /// What to draw of the node the document is made from.
     root: Root,
     /// The instances being drawn, whose overrides apply to what is inside them.
     overrides: Overrides,
@@ -577,6 +587,8 @@ struct Backdrop {
 }
 
 impl Ctx<'_, '_> {
+    /// A new id for an element of `defs`, unique in the document. `prefix` is a letter for its
+    /// kind (`g` gradient, `p` pattern, `c` clip, `m` mask, `f` filter).
     fn id(&mut self, prefix: &str) -> String {
         self.next_id += 1;
         format!("{}{prefix}{}", self.backdrop.prefix, self.next_id)
@@ -764,6 +776,9 @@ impl Ctx<'_, '_> {
         }
     }
 
+    /// Measures a text whose characters an override changed and that grows with its content.
+    /// `None` when its stored layout stands: the same characters, stored glyphs with
+    /// `stored_wins`, a fixed size, or no font to measure it with.
     fn fit_text(&mut self, node: &Node<'_>, text: &Value, stored_wins: bool) -> Option<(f32, f32)> {
         let characters = |v: &Value| v.get("textData").and_then(|t| t.get("characters")).cloned();
         if characters(text) == characters(node.value) {
@@ -792,6 +807,8 @@ impl Ctx<'_, '_> {
         Some((width, set.height))
     }
 
+    /// Fits the children of a frame, then gives the frame's size: its own, unless it is an
+    /// auto-layout frame that hugs its content along an axis where a child was resized.
     /// `source` holds the children: the frame itself, or an instance's component.
     fn fit_stack(&mut self, source: NodeId, frame: &Value, stored_wins: bool) -> (f32, f32) {
         let own = size(frame);
@@ -847,6 +864,8 @@ impl Ctx<'_, '_> {
         (w, h)
     }
 
+    /// Draws `node` and its descendants into `body`. `root` is true for the node the document is
+    /// made from: it is drawn at the origin, whatever its own transform.
     fn node(&mut self, node: &Node<'_>, root: bool) {
         let resolved = self.resolve(node);
         let node = &Node {
@@ -961,7 +980,8 @@ impl Ctx<'_, '_> {
         let Some(root) = self.backdrop.root.and_then(|id| self.tree.get(id)) else {
             return;
         };
-        // The frame again, up to this node, with ids of its own.
+        // The frame is drawn a second time, stopping before this node, with a prefix on its ids
+        // so that they do not clash with those of the first drawing.
         let prefix = format!("{}b{}_", self.backdrop.prefix, self.next_id + 1);
         self.next_id += 1;
         let mut behind = Ctx {
@@ -1003,6 +1023,7 @@ impl Ctx<'_, '_> {
         );
     }
 
+    /// Draws the children of `node`, clipped to its outline when it is a container that clips.
     fn children(&mut self, node: &Node<'_>, root: bool) {
         // A boolean operation is drawn from the outline Figma computed (its own `fillGeometry`,
         // painted with its own fill): its children are the operands, not drawn.
@@ -1010,7 +1031,8 @@ impl Ctx<'_, '_> {
             return;
         }
         let container = matches!(node.kind, "FRAME" | "SYMBOL" | "INSTANCE" | "COMPONENT_SET");
-        // Instances do not store their children: draw the component's, without overrides.
+        // An instance stores no children: it draws its component's, seen through its overrides
+        // once `self.overrides` has entered it, below.
         let source = if node.kind == "INSTANCE" {
             instance_symbol(node.value).unwrap_or(node.id)
         } else {
@@ -1038,7 +1060,8 @@ impl Ctx<'_, '_> {
         if instance {
             self.overrides.enter(node, node.value);
         }
-        // A mask is not drawn: it masks the siblings above it, up to the end of the parent.
+        // A mask is not drawn: it masks the siblings above it, up to the end of the parent. Its
+        // region is far larger than any frame, so that it is never cut.
         let mut masks = 0;
         for child in children {
             let Some(child) = self.tree.get(child) else {
@@ -1205,6 +1228,9 @@ impl Ctx<'_, '_> {
         format!(r#"<rect width="{w}" height="{h}" rx="{r}"/>"#)
     }
 
+    /// Paints the outlines stored under `geometry` with each visible paint of `paints`. With
+    /// `fallback_to_bounds`, a node without stored outlines is painted as its box: an ellipse, or
+    /// a rounded rectangle.
     fn paint_geometry(
         &mut self,
         v: &Value,
@@ -1367,6 +1393,7 @@ impl Ctx<'_, '_> {
         path_commands(bytes, d, |x, y| (pos("x") + x * size, pos("y") - y * size));
     }
 
+    /// The SVG path data of a stored outline (its `commandsBlob`); `None` when it has none.
     fn path_data(&self, geometry: &Value) -> Option<String> {
         let bytes = self.tree.blob(geometry.get("commandsBlob")?.as_u32()?)?;
         let mut d = String::new();
@@ -1508,6 +1535,7 @@ impl TextStyle {
     }
 }
 
+/// A node's `(width, height)`; zero where the file gives none.
 fn size(v: &Value) -> (f32, f32) {
     let axis = |a: &str| {
         v.get("size")
@@ -1518,6 +1546,7 @@ fn size(v: &Value) -> (f32, f32) {
     (axis("x"), axis("y"))
 }
 
+/// Whether a paint or an effect is shown: it is, unless it says `visible: false`.
 fn visible(paint: &Value) -> bool {
     !matches!(paint.get("visible"), Some(Value::Bool(false)))
 }

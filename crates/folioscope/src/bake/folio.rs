@@ -1,8 +1,12 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-//! Writes a `.folio` folder (docs/spec/folio.md): `index.json` (the IR plus each frame's layers), hashed
-//! layer images at every density, and `poster.webp`. A frame is one layer, or, when it scrolls,
-//! three: its background, the content that scrolls, and the fixed children on top.
+//! Writes a `.folio` folder (docs/spec/folio.md): `index.json` (the IR plus each frame's layers),
+//! layer images named by their hash at every density, and `poster.webp`. A frame is one layer,
+//! or, when it scrolls, three: its background, the content that scrolls, and the fixed children
+//! on top.
+//!
+//! [`bake_file`] and [`bake_file_into`] are the entry points; [`bake_into`] is the bake itself,
+//! the same for every format.
 
 use std::collections::{BTreeSet, HashSet};
 use std::fmt::Write as _;
@@ -29,6 +33,7 @@ use crate::xd::{XdFile, ir::to_ir as xd_ir};
 /// Version of the `.folio` layout, independent of the IR's.
 pub const FOLIO_VERSION: u32 = 1;
 
+/// Why a bake failed.
 #[derive(Debug, thiserror::Error)]
 pub enum BakeError {
     #[error("cannot write {path}: {source}")]
@@ -44,6 +49,8 @@ pub enum BakeError {
     Decode(String),
 }
 
+/// The options of a bake: those of the command line and of the `folioscope/vite` plugin
+/// (docs/spec/bake.md).
 #[derive(Debug, Clone)]
 pub struct BakeOptions {
     /// Pixel densities to render, e.g. `[1, 2]`.
@@ -53,8 +60,8 @@ pub struct BakeOptions {
     /// Serve a layer as its SVG when it holds no image or filter and weighs less than its lightest
     /// image (docs/spec/bake.md).
     pub svg: bool,
-    /// The most states baked per interactive component (docs/spec/folio.md); the others stay unreachable,
-    /// and the report lists the component.
+    /// The most states baked per interactive component (docs/spec/folio.md); the others stay
+    /// unreachable, and the report lists the component.
     pub max_states: usize,
     /// Fonts for text the file stores no glyphs for (docs/spec/bake.md).
     pub fonts: FontLibrary,
@@ -79,10 +86,14 @@ impl Default for BakeOptions {
 /// What a bake wrote.
 #[derive(Debug, Default)]
 pub struct BakeReport {
+    /// Frames baked.
     pub frames: usize,
+    /// Layer files written: one per density for a layer served as images, one for a layer
+    /// served as its SVG.
     pub layers: usize,
     /// Of `layers`, those served as their SVG.
     pub svg_layers: usize,
+    /// Bytes of the layers and of `index.json`; the poster is not counted.
     pub bytes: usize,
     /// Interactive components with more states than `max_states`: the states past it were left
     /// out.
@@ -141,7 +152,8 @@ struct FolioFrame<'a> {
     layers: Vec<Layer>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     components: Vec<FolioComponent<'a>>,
-    /// For smart animate (docs/spec/player.md): the background, then each direct child, by name.
+    /// For smart animate (docs/spec/player.md): the background, then the frame's layers by path
+    /// (`Card/Title`), as [`Draw::parts`] gives them.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     parts: Vec<FolioPart>,
     /// [ThumbHash](https://evanw.github.io/thumbhash/), base64: a blurred preview shown until the
@@ -195,7 +207,7 @@ struct FolioState<'a> {
 }
 
 /// An image drawn at `bounds` (frame coordinates); its files are
-/// `layers/<src>@<density>x.<format>`.
+/// `layers/<src>@<density>x.<format>`, or the one `layers/<src>.svg` for an SVG.
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 struct Layer {
@@ -388,20 +400,24 @@ fn encode_parts(
     Ok(parts)
 }
 
-/// The densities to render, highest first: it decides each layer's format for the others.
+/// The densities to render, highest first: the format a layer gets at the highest density is
+/// kept for the others.
 fn sorted_densities(options: &BakeOptions) -> Vec<u8> {
     let mut densities = options.densities.clone();
     densities.sort_unstable_by(|a, b| b.cmp(a));
     densities
 }
 
+/// Why a layer could not be encoded. The caller knows which frame the layer belongs to, and
+/// turns this into a [`BakeError`].
 enum LayerError {
     Render(RenderError),
     Sink(BakeError),
 }
 
-/// Encodes one layer into `sink`: as its SVG when that is allowed and lighter (docs/spec/bake.md), else at
-/// every density, highest first (it picks the raster format).
+/// Encodes one layer into `sink`: as its SVG when that is allowed and lighter
+/// (docs/spec/bake.md), else as images at every density. Returns the layer's `src` (the hash of
+/// its SVG) and its format.
 fn encode_layer(
     markup: &str,
     densities: &[u8],
@@ -421,9 +437,9 @@ fn encode_layer(
         format = Some(chosen);
         files.push((density, bytes));
     }
-    // The SVG against the lightest image, both as a server sends them (WebP and AVIF do not
-    // shrink when gzipped): served as SVG, the layer is never heavier for any visitor, and it is
-    // one file for every density, sharp at any zoom.
+    // The SVG is compared with the lightest image, each at the size a server sends it: gzipped
+    // for the SVG, as it is for WebP and AVIF, which do not shrink. Served as SVG, the layer is
+    // then never heavier for any visitor, and it is one file for every density, sharp at any zoom.
     let lightest = files.iter().map(|(_, bytes)| bytes.len()).min();
     if options.svg
         && svg_eligible(markup)
@@ -597,7 +613,6 @@ pub fn bake_into(
 ) -> Result<BakeReport, BakeError> {
     let mut report = BakeReport::default();
     let mut poster: Option<Vec<u8>> = None;
-    // The highest density is encoded first: it decides the layer's format for every density.
     let densities = sorted_densities(options);
     let first_start = document
         .pages

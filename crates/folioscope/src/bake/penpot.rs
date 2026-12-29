@@ -3,11 +3,16 @@
 //! Draws `.penpot` boards as SVG, from their shapes (see `docs/format-penpot.md`). Shapes are in
 //! page coordinates; a board is drawn from its own top-left corner.
 //!
-//! Handled: boards (clipping their content unless they show it), rectangles with their corner
-//! radii, ellipses, paths and boolean shapes (as one path), groups, images, colour, gradient and
-//! image fills, strokes, drop shadows, rotations and flips (`transform`), and text from the
-//! position Penpot computed for each run, drawn with the fonts given (docs/spec/bake.md). Not yet: blurs,
-//! inner shadows, blend modes, inside and outside strokes (drawn centred), `svg-raw` shapes.
+//! Drawn: boards (clipping their content unless they show it), rectangles with their corner
+//! radii, ellipses, paths and boolean shapes (as one path), groups and masked groups, images,
+//! shapes imported from an SVG (`svg-raw`), colour, gradient and image fills, strokes (centred,
+//! inside or outside), drop and inner shadows, layer blur, blend modes, rotations and flips
+//! (`transform`), and text from the position Penpot computed for each run, drawn with the fonts
+//! given (docs/spec/bake.md). What is not drawn yet is listed per feature in
+//! `apps/site/data/features.ts`, the source of the site's Roadmap.
+//!
+//! A design file is not trusted (docs/spec/bake.md, "Untrusted files"): a string copied from
+//! the file into the markup must go through `bake::attr`, which keeps it inside its attribute.
 
 use std::collections::{BTreeSet, HashMap};
 use std::fmt::Write as _;
@@ -114,11 +119,14 @@ struct Svg<'d, 'f> {
 }
 
 impl Svg<'_, '_> {
+    /// A new id for an element of `defs`, unique in the document.
     fn id(&mut self, prefix: &str) -> String {
         self.next_id += 1;
         format!("{prefix}{}", self.next_id)
     }
 
+    /// Draws a shape and its children. The walk ends: decoding the file took every shape listed
+    /// twice, or too deep, out of its parent's list (`crate::penpot`).
     fn shape(&mut self, shape: &Value) {
         if shape["hidden"] == true {
             return;
@@ -234,7 +242,8 @@ impl Svg<'_, '_> {
 
     /// A shape imported from an SVG: its element (`content`: `{ tag, attrs }`) and its children.
     /// Its coordinates are its `svgViewbox`'s, placed on the shape's box. Text elements are laid
-    /// out with the fonts given; other elements are written as they are.
+    /// out with the fonts given. Of the other elements, only shapes and groups are written, with
+    /// their presentation attributes: an imported SVG may hold scripts and links.
     fn svg_raw(&mut self, shape: &Value, outermost: bool) {
         let content = &shape["content"];
         let Some(tag) = content["tag"].as_str() else {
@@ -269,8 +278,9 @@ impl Svg<'_, '_> {
                 let Some(value) = value.as_str() else {
                     continue;
                 };
-                // Presentation attributes only: a name that is one, no style, no handler, no
-                // link out of the document.
+                // Only what can neither run nor load anything is copied: a plain name (letters,
+                // digits, dashes), not `style`, not an event handler (`on…`), and an `href` only
+                // to an element of the document. `attr` escapes the value.
                 let plain = name.starts_with(|c: char| c.is_ascii_alphabetic())
                     && name.chars().all(|c| c.is_ascii_alphanumeric() || c == '-');
                 if !plain
@@ -405,6 +415,7 @@ impl Svg<'_, '_> {
         }
     }
 
+    /// Draws the shapes a board or a group lists, bottom first.
     fn children(&mut self, shape: &Value) {
         let page = self.page;
         for id in shape["shapes"].as_array().into_iter().flatten() {
@@ -563,7 +574,8 @@ impl Svg<'_, '_> {
                 .and_then(|f| f["fillColor"].as_str())
                 .unwrap_or("#000000");
             let opacity = fill.and_then(|f| f["fillOpacity"].as_f64()).unwrap_or(1.0);
-            // Underline and strikethrough: a CSS shorthand (`underline rgba(…)`).
+            // `textDecoration` is a CSS shorthand (`underline rgba(…)`): the lines are
+            // rectangles placed from the font size, as in `Typesetter::set_rich`.
             let decoration = run["textDecoration"].as_str().unwrap_or("");
             let mut path = set.path;
             let thickness = (size / 14.0).max(1.0);
@@ -613,11 +625,12 @@ fn kebab(name: &str) -> String {
     out
 }
 
+/// The items of a JSON array; none when `value` is not one.
 fn list(value: &Value) -> impl Iterator<Item = &Value> {
     value.as_array().into_iter().flatten()
 }
 
-/// Penpot coordinates fit in f32.
+/// A number field, zero when absent; Penpot coordinates fit in f32.
 #[allow(clippy::cast_possible_truncation)]
 fn n(value: &Value, key: &str) -> f32 {
     value[key].as_f64().unwrap_or(0.0) as f32
@@ -707,6 +720,7 @@ fn outline(shape: &Value) -> Option<String> {
     }
 }
 
+/// The ellipse inscribed in a shape's box, as SVG path data.
 fn ellipse_path(shape: &Value) -> String {
     helpers4::geometry::ellipse_path(bounds(shape))
 }
@@ -734,10 +748,10 @@ fn bounds(shape: &Value) -> helpers4::geometry::Rect {
     helpers4::geometry::Rect::new(x.into(), y.into(), w.into(), h.into())
 }
 
-/// A path's `content` as SVG path data: `move-to`, `line-to`, `curve-to` and `close-path`
-/// commands, in page coordinates.
+/// A path's `content` as SVG path data, in page coordinates. Penpot stores it either as a list
+/// of `move-to`, `line-to`, `curve-to` and `close-path` commands, or, in newer files, as SVG path
+/// data already: a string of the file, escaped like any other.
 fn content_path(content: &Value) -> Option<String> {
-    // Newer files store the path as SVG path data, in page coordinates.
     if let Some(d) = content.as_str() {
         return (!d.trim().is_empty()).then(|| attr(d));
     }
