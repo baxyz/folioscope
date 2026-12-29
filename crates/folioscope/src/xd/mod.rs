@@ -15,6 +15,7 @@ use serde_json::Value;
 
 use crate::summary::{Action, Flow, Frame, Interaction, Page, Summary, Transition};
 
+/// Why an `.xd` could not be decoded.
 #[derive(Debug, thiserror::Error)]
 pub enum XdError {
     #[error("not a ZIP archive: {0}")]
@@ -182,6 +183,8 @@ pub fn summarize(file: &XdFile) -> Summary {
     }
 }
 
+/// One interaction of the node `source`, with XD's names for triggers and actions translated to
+/// the summary's where they have an equivalent.
 fn to_interaction(
     source: &str,
     name: &str,

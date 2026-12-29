@@ -75,6 +75,7 @@ pub fn families(bytes: &[u8]) -> Result<BTreeSet<String>, Error> {
                         if key == "fontFamily"
                             && let Some(family) = value.as_str()
                         {
+                            // A CSS `font-family` list: the first family, without its quotes.
                             let first = family.split(',').next().unwrap_or("").trim();
                             out.insert(first.trim_matches(['"', '\'']).to_owned());
                         }

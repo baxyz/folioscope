@@ -20,6 +20,7 @@ use std::io::{Cursor, Read};
 /// incompatible files.
 pub const IR_VERSION: u32 = 1;
 
+/// A design file format, as [`detect`] recognizes it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Format {
     Fig,
@@ -28,6 +29,7 @@ pub enum Format {
     Penpot,
 }
 
+/// Why a design file could not be read: an unknown format, or the error of its importer.
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
     #[error("not a .fig, .sketch, .xd or .penpot file")]
@@ -44,7 +46,8 @@ pub enum Error {
     Penpot(#[from] penpot::PenpotError),
 }
 
-/// Detects the format from the archive's contents, never from a file name.
+/// Detects the format from the archive's contents, never from a file name: all four formats are
+/// ZIP archives, told apart by an entry only one of them has.
 #[must_use]
 pub fn detect(archive: &[u8]) -> Option<Format> {
     let mut zip = zip::ZipArchive::new(Cursor::new(archive)).ok()?;

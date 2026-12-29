@@ -5,6 +5,7 @@
 
 use serde::{Deserialize, Serialize};
 
+/// The format of the design file a [`Document`] was read from.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum SourceFormat {
@@ -14,6 +15,7 @@ pub enum SourceFormat {
     Penpot,
 }
 
+/// The prototype of one design file.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Document {
@@ -21,6 +23,7 @@ pub struct Document {
     pub pages: Vec<Page>,
 }
 
+/// A page of the file: a canvas with its own screens. A prototype plays inside one page.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Page {
@@ -28,9 +31,11 @@ pub struct Page {
     pub name: String,
     /// Starting points, in the order the designer set them.
     pub flows: Vec<Flow>,
+    /// The page's top-level frames: its screens, and the frames that open as overlays.
     pub frames: Vec<Frame>,
 }
 
+/// A starting point of the prototype: a frame to open first.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Flow {
@@ -41,6 +46,7 @@ pub struct Flow {
     pub start: String,
 }
 
+/// A rectangle, in the design's units (CSS pixels at 1x).
 #[derive(Debug, Clone, Copy, PartialEq, Default, Serialize, Deserialize)]
 pub struct Rect {
     pub x: f32,
@@ -49,6 +55,7 @@ pub struct Rect {
     pub height: f32,
 }
 
+/// A top-level frame (a Figma frame, a Sketch or XD artboard, a Penpot board): one screen.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Frame {
@@ -107,6 +114,7 @@ pub struct Component {
     pub states: Vec<ComponentState>,
 }
 
+/// One variant of a [`Component`], as the instance shows it.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ComponentState {
@@ -123,6 +131,7 @@ pub struct ComponentState {
     pub components: Vec<Component>,
 }
 
+/// How a frame's content scrolls inside its bounds.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Scroll {
@@ -145,6 +154,7 @@ pub enum ScrollDirection {
     Both,
 }
 
+/// How a frame shows when it is opened as an overlay.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct OverlaySettings {
@@ -156,6 +166,7 @@ pub struct OverlaySettings {
     pub backdrop: Option<String>,
 }
 
+/// Where an overlay sits over the screen below it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum OverlayPosition {
@@ -170,6 +181,7 @@ pub enum OverlayPosition {
     Manual,
 }
 
+/// A point or an offset, in the design's units.
 #[derive(Debug, Clone, Copy, PartialEq, Default, Serialize, Deserialize)]
 pub struct Point {
     pub x: f32,
@@ -180,6 +192,7 @@ pub struct Point {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Hotspot {
+    /// Id of the node in the design file.
     pub node: String,
     pub name: String,
     /// Bounding box in the frame's coordinates, after every transform.
@@ -194,6 +207,7 @@ pub struct Hotspot {
     pub scroller: Option<String>,
 }
 
+/// One thing a hotspot does: an action, and what starts it.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Interaction {
@@ -201,6 +215,7 @@ pub struct Interaction {
     pub action: Action,
 }
 
+/// What starts an interaction.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(
     tag = "type",
@@ -217,6 +232,7 @@ pub enum Trigger {
     MouseLeave,
     MouseDown,
     MouseUp,
+    /// Once the frame has been shown for `delay_ms`.
     AfterDelay {
         delay_ms: u32,
     },
@@ -234,6 +250,8 @@ pub enum Trigger {
     },
 }
 
+/// What an interaction does. `to` is the id of a frame, or of a node inside one for
+/// [`Action::ChangeTo`] and [`Action::ScrollTo`].
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(
     tag = "type",
@@ -241,10 +259,12 @@ pub enum Trigger {
     rename_all_fields = "camelCase"
 )]
 pub enum Action {
+    /// Replaces the screen with another frame.
     Navigate {
         to: String,
         transition: Transition,
     },
+    /// Opens a frame over the screen.
     Overlay {
         to: String,
         transition: Transition,
@@ -267,6 +287,7 @@ pub enum Action {
         to: String,
         transition: Transition,
     },
+    /// Scrolls the frame until one of its nodes shows.
     ScrollTo {
         to: String,
         transition: Transition,
@@ -278,7 +299,9 @@ pub enum Action {
         offset: Option<Point>,
     },
     Back,
+    /// Closes the overlay on top.
     Close,
+    /// Opens a link: see [`Action::open_url`] for the addresses allowed.
     OpenUrl {
         url: String,
         #[serde(default)]
@@ -329,6 +352,7 @@ fn link_scheme(url: &str) -> Option<String> {
     .then(|| scheme.to_ascii_lowercase())
 }
 
+/// The animation an action plays.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Transition {
@@ -338,6 +362,7 @@ pub struct Transition {
 }
 
 impl Transition {
+    /// No animation: the new screen replaces the old one at once.
     pub const INSTANT: Transition = Transition {
         kind: TransitionKind::Instant,
         duration_ms: 0,
@@ -345,6 +370,7 @@ impl Transition {
     };
 }
 
+/// A side of the screen a transition comes from or goes to.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum Side {
@@ -354,16 +380,20 @@ pub enum Side {
     Bottom,
 }
 
+/// How the old screen gives way to the new one.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "camelCase")]
 pub enum TransitionKind {
     Instant,
+    /// The new screen fades in over the old one.
     Dissolve,
-    /// The new screen slides in over the old one, from `from`.
+    /// The new screen slides in over the old one, from `from`, while the old one shifts a
+    /// little the same way.
     SlideIn {
         from: Side,
     },
-    /// The old screen slides out towards `to`, revealing the new one.
+    /// The old screen slides out towards `to`, revealing the new one, which shifts a little the
+    /// same way.
     SlideOut {
         to: Side,
     },
@@ -371,9 +401,11 @@ pub enum TransitionKind {
     Push {
         from: Side,
     },
+    /// Like [`TransitionKind::SlideIn`], with the old screen left in place.
     MoveIn {
         from: Side,
     },
+    /// Like [`TransitionKind::SlideOut`], with the new screen left in place.
     MoveOut {
         to: Side,
     },
@@ -386,6 +418,7 @@ pub enum TransitionKind {
     },
 }
 
+/// The pace of a transition over its duration.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "camelCase")]
 pub enum Easing {

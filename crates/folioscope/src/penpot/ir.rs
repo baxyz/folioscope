@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-//! `.penpot` → IR v1 (docs/spec/folio.md): pages, top-level boards as frames, named flows, and the
-//! interactions of every shape. Penpot keeps geometry in page coordinates; the IR wants frame
-//! coordinates. Overlay settings live on Penpot's interactions, and on the IR's destination frame.
+//! `.penpot` → IR v1 (docs/spec/folio.md): pages, top-level boards as frames, named flows, and
+//! the interactions of every shape. Penpot keeps geometry in page coordinates; the IR wants
+//! frame coordinates. Penpot keeps an overlay's settings on the interactions that open it; the
+//! IR keeps them on the frame that is opened.
 
 use std::collections::HashMap;
 
@@ -131,6 +132,8 @@ fn collect(shape: &Value, origin: (f32, f32), page: &PenpotPage, out: &mut Vec<H
     }
 }
 
+/// One interaction of a shape; `hotspot` is the shape's box in its board, `origin` the board's
+/// corner on the page. `None` when it names no trigger or no action.
 fn interaction(
     interaction: &Value,
     hotspot: Rect,
@@ -186,6 +189,7 @@ fn manual_offset(
         return None;
     }
     let position = &interaction["overlayPosition"];
+    // Relative to a top-level board is relative to the screen itself: no corner to add.
     let base = interaction["positionRelativeTo"]
         .as_str()
         .and_then(|id| page.shapes.get(id))
@@ -290,6 +294,8 @@ pub(crate) fn bounds_in(shape: &Value, origin: (f32, f32)) -> Rect {
     }
 }
 
+/// Milliseconds, as Penpot stores durations and delays, as a whole number; 0 when absent or
+/// negative.
 fn millis(value: &Value) -> u32 {
     #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
     let ms = value.as_f64().unwrap_or(0.0).max(0.0).round() as u32;

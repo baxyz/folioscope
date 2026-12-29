@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-//! `.sketch` → IR v1 (docs/spec/folio.md): pages, artboards as frames, their start points and links.
-//! Sketch's prototype is a subset of Figma's: clicks only, navigate or back, slides.
+//! `.sketch` → IR v1 (docs/spec/folio.md): pages, artboards as frames, their start points and
+//! links. Sketch's prototype is a subset of Figma's: clicks only, navigate or back, slides.
 
 use std::collections::HashMap;
 
@@ -172,7 +172,8 @@ fn collect<'f>(
 fn action(flow: &Value) -> Option<Action> {
     Some(match flow["destinationArtboardID"].as_str()? {
         "back" => Action::Back,
-        // A link inside a symbol that follows the instance's own: the instance carries it.
+        // A link inside a symbol that goes wherever its instance's own link goes: the
+        // instance's own hotspot carries that link, so this one adds nothing.
         "automatic" => return None,
         to => Action::Navigate {
             to: to.to_owned(),
@@ -181,6 +182,7 @@ fn action(flow: &Value) -> Option<Action> {
     })
 }
 
+/// The transition of a link, from its `animationType`: the side the new artboard slides in from.
 fn transition(animation: i64) -> Transition {
     let from = match animation {
         1 => Side::Left,

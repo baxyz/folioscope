@@ -107,6 +107,7 @@ impl Overrides {
         self.symbols.contains(&Some(symbol))
     }
 
+    /// Leaves the instance entered last.
     pub fn leave(&mut self) {
         self.symbols.pop();
         self.flags.pop();

@@ -2,9 +2,14 @@
 
 //! A format-neutral, read-only summary of a prototype, as `folioscope inspect` prints it: pages,
 //! top-level frames, flows and interactions. Every importer produces one; it is not the IR.
+//!
+//! Triggers, navigation types and transitions are named as a `.fig` names them (`ON_CLICK`,
+//! `NAVIGATE`, `SLIDE_FROM_LEFT`…): the other importers translate what has an equivalent and keep
+//! their own name for the rest.
 
 use std::fmt;
 
+/// What `folioscope inspect` prints, through [`fmt::Display`].
 #[derive(Debug, Clone, PartialEq)]
 pub struct Summary {
     /// Format and version, e.g. `fig-kiwi v101` or `sketch v134`.
@@ -19,28 +24,34 @@ pub struct Page {
     pub frames: Vec<Frame>,
 }
 
+/// A top-level frame of a page.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Frame {
     pub id: String,
     pub name: String,
+    /// What the source calls it, in capitals: `FRAME`, `ARTBOARD`, `BOARD`…
     pub kind: String,
     pub x: f32,
     pub y: f32,
     pub width: f32,
     pub height: f32,
+    /// Set when a flow starts on the frame.
     pub flow: Option<Flow>,
     /// Interactions on the frame and on every node inside it, in layer order.
     pub interactions: Vec<Interaction>,
 }
 
+/// A starting point of the prototype.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Flow {
+    /// Empty when the format does not name its starting points (`.sketch`, `.xd`).
     pub name: String,
     pub description: String,
 }
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct Interaction {
+    /// Id of the node that carries the interaction.
     pub source: String,
     pub source_name: String,
     pub trigger: String,
