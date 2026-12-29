@@ -1,7 +1,18 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-//! Bakes prototypes into `.folio` folders (docs/spec/folio.md): renders nodes to SVG, rasterizes them with
-//! `resvg` (docs/architecture.md), and writes the layers and `index.json`.
+//! Bakes prototypes into `.folio` folders (docs/spec/folio.md, docs/spec/bake.md).
+//!
+//! The steps of a bake, and where each one lives:
+//!
+//! 1. [`draw`] turns each frame of the IR into SVG documents, through one [`draw::Draw`] per
+//!    format: [`svg`] for `.fig`, then [`sketch`], [`xd`] and [`penpot`]. They share the effects
+//!    and paints of [`fx`], and lay out the text a file stores no glyphs for with [`text`] and
+//!    [`fonts`].
+//! 2. This module rasterizes an SVG document with `resvg` (docs/architecture.md), and checks
+//!    that one is safe to serve as it is ([`svg_safe`]).
+//! 3. [`image`] encodes the pixels as WebP or AVIF.
+//! 4. [`folio`] drives the bake: it chooses between a layer's images and its SVG, and writes the
+//!    layers and `index.json`.
 
 pub mod draw;
 pub mod folio;
@@ -16,6 +27,7 @@ pub mod xd;
 
 use resvg::{tiny_skia, usvg};
 
+/// Why an SVG document could not be turned into an image.
 #[derive(Debug, thiserror::Error)]
 pub enum RenderError {
     #[error("invalid SVG: {0}")]
@@ -97,8 +109,9 @@ pub fn svg_safe(markup: &str) -> bool {
             && SVG_ELEMENTS.contains(&name.name())
             && node.attributes().all(|a| {
                 let (name, value) = (a.name().to_ascii_lowercase(), a.value());
-                // No event handler; links only to the document's own gradients, clips and masks;
-                // a style that names no address.
+                // No event handler. An `href`, and a `url(…)` in any attribute, only to an
+                // element of the document itself (a gradient, a clip, a mask). In a `style`, no
+                // `@` (an at-rule), no `\` (an escape could spell `url(`) and no `/` (an address).
                 !name.starts_with("on")
                     && (name != "href" || value.starts_with('#'))
                     && value
@@ -125,8 +138,7 @@ pub fn rasterize(svg: &str, scale: f32) -> Result<Vec<u8>, RenderError> {
 }
 
 /// A [ThumbHash](https://evanw.github.io/thumbhash/) of the SVG: a blurred placeholder of about
-/// 25 bytes, base64-encoded, that the
-/// player shows while the real layers load.
+/// 25 bytes, base64-encoded, that the player shows while the real layers load.
 ///
 /// # Errors
 ///
@@ -220,7 +232,8 @@ mod tests {
         ] {
             assert!(!svg_safe(&svg(inner)), "{inner}");
         }
-        // Not XML, a stylesheet in front, an entity: nothing a layer is made of.
+        // Markup that is not XML, a stylesheet processing instruction and a DTD entity: the bake
+        // writes none of them, so a layer that holds one is refused.
         assert!(!svg_safe("<svg"));
         assert!(!svg_safe(&format!(
             r#"<?xml-stylesheet href="https://example.org/x.css"?>{}"#,
@@ -234,7 +247,7 @@ mod tests {
 
     #[test]
     fn an_image_is_never_read_from_a_path() {
-        // A PNG next to the tests would be drawn by `usvg`'s own resolver.
+        // `usvg`'s default resolver would read this PNG from its path and draw it.
         let dir = std::env::temp_dir().join(format!("folioscope-href-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let png = dir.join("secret.png");

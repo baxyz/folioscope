@@ -13,7 +13,9 @@ use super::{Ctx, visible};
 use crate::bake::fx::{self, Shadow, Stop};
 
 impl Ctx<'_, '_> {
-    /// Fill attributes for a paint, adding gradients and patterns to `defs`.
+    /// Fill attributes for a paint, adding gradients and patterns to `defs`; `None` for a paint
+    /// that cannot be drawn (an unknown type, a transform that cannot be inverted, a missing
+    /// image).
     pub(super) fn paint(&mut self, paint: &Value, w: f32, h: f32) -> Option<String> {
         let opacity = paint.get("opacity").and_then(Value::as_f32).unwrap_or(1.0);
         match paint.get("type").and_then(Value::as_str)? {
@@ -186,6 +188,7 @@ fn shadow(effect: &Value) -> Shadow {
         dy: number(offset.and_then(|o| o.get("y"))),
         blur: number(effect.get("radius")),
         spread: number(effect.get("spread")),
+        // Without a colour: black at 25 %, the shadow Figma proposes by default.
         color: effect.get("color").map_or(Rgba::new(0, 0, 0, 64), rgba),
     }
 }
@@ -304,7 +307,8 @@ pub(crate) fn image_size(bytes: &[u8]) -> Option<(f32, f32)> {
         return Some((be32(16)?, be32(20)?));
     }
     if bytes.starts_with(&[0xFF, 0xD8]) {
-        // Walk the JPEG segments up to a start of frame (SOF0 to SOF15, but DHT, JPG and DAC).
+        // Walk the JPEG segments up to a start of frame: markers SOF0 to SOF15, except DHT, JPG
+        // and DAC, which sit in the same range.
         let mut at = 2;
         while at + 9 < bytes.len() {
             if bytes[at] != 0xFF {
@@ -321,6 +325,7 @@ pub(crate) fn image_size(bytes: &[u8]) -> Option<(f32, f32)> {
     None
 }
 
+/// The media type of an image, from its first bytes, for a `data:` URI.
 pub(crate) fn mime(bytes: &[u8]) -> &'static str {
     helpers4::bytes::media_type_of(bytes).unwrap_or("application/octet-stream")
 }

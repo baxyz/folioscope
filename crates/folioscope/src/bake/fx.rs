@@ -168,6 +168,8 @@ pub fn stroke(
             return;
         }
         StrokeAlign::Inside => format!(r#"<path d="{path}"/>"#),
+        // The outside of the path: a square far larger than any frame, with the path as a hole
+        // in it (even-odd).
         StrokeAlign::Outside => format!(
             r#"<path clip-rule="evenodd" d="M-100000 -100000H100000V100000H-100000Z{path}"/>"#
         ),
@@ -209,6 +211,7 @@ impl Backdrop {
         self.matrices.push(parent.multiply(local));
     }
 
+    /// Leaves the node entered last.
     pub fn leave(&mut self) {
         self.matrices.pop();
     }
@@ -264,7 +267,8 @@ pub struct Shadow {
     pub color: Rgba,
 }
 
-/// Writes filter `id`: every drop shadow under the shape, the first one on top.
+/// Writes filter `id`: every drop shadow under the shape, the first one on top. The filter region
+/// is twice the shape's box, so a shadow that is offset or blurred is not cut at the box.
 pub fn drop_shadows(defs: &mut String, id: &str, shadows: &[Shadow]) {
     let _ = write!(
         defs,
