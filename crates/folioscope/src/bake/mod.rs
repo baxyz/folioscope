@@ -114,17 +114,23 @@ pub fn svg_safe(markup: &str) -> bool {
             && SVG_ELEMENTS.contains(&name.name())
             && node.attributes().all(|a| {
                 let (name, value) = (a.name().to_ascii_lowercase(), a.value());
-                // No event handler. An `href`, and a `url(…)` in any attribute, only to an
-                // element of the document itself (a gradient, a clip, a mask). In a `style`, no
-                // `@` (an at-rule), no `\` (an escape could spell `url(`) and no `/` (an address).
-                !name.starts_with("on")
+                // No attribute of another namespace: `xml:base` would send every `#` reference
+                // below to another address. No event handler. An `href`, and a `url(…)` in any
+                // attribute, only to an element of the document itself (a gradient, a clip, a
+                // mask). No `\` anywhere: a presentation attribute is read as CSS, where an
+                // escape can spell `url(`. In a `style`, no `@` (an at-rule), no `/` (an
+                // address) and no quote (a function such as `image-set()` takes an address as a
+                // string).
+                a.namespace().is_none()
+                    && !name.starts_with("on")
                     && (name != "href" || value.starts_with('#'))
+                    && !value.contains('\\')
                     && value
                         .to_ascii_lowercase()
                         .split("url(")
                         .skip(1)
                         .all(|rest| rest.starts_with('#'))
-                    && (name != "style" || !value.contains(['@', '\\', '/']))
+                    && (name != "style" || !value.contains(['@', '/', '\'', '"']))
             })
     })
 }
@@ -253,6 +259,9 @@ mod tests {
             r#"<rect fill="url(https://example.org/x.svg#a)"/>"#,
             r#"<rect style="fill:URL(//example.org/x)"/>"#,
             r#"<rect style="background:\75rl(x)"/>"#,
+            r#"<rect fill="\75 rl(https://example.org/x.svg#a)"/>"#,
+            r#"<rect style="background:image-set('x' 1x)"/>"#,
+            r#"<g xml:base="https://example.org/"><rect fill="url(#a)"/></g>"#,
             "<foreignObject><p xmlns=\"http://www.w3.org/1999/xhtml\">x</p></foreignObject>",
             "<style>@import 'https://example.org/x.css';</style>",
             r#"<image href="data:image/png;base64,AAAA"/>"#,
