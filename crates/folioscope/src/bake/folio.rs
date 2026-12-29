@@ -136,7 +136,8 @@ struct Index<'a> {
 struct FolioPage<'a> {
     id: &'a str,
     name: &'a str,
-    flows: &'a [Flow],
+    /// The page's flows, but those that start on a frame the bake left out.
+    flows: Vec<&'a Flow>,
     frames: Vec<FolioFrame<'a>>,
 }
 
@@ -679,10 +680,17 @@ pub fn bake_into(
                 Err(error) => return Err(error),
             }
         }
+        // A flow that starts on a frame left out has nowhere to start: the player would open
+        // on an error.
+        let flows = page
+            .flows
+            .iter()
+            .filter(|flow| frames.iter().any(|f| f.frame.id == flow.start))
+            .collect();
         pages.push(FolioPage {
             id: &page.id,
             name: &page.name,
-            flows: &page.flows,
+            flows,
             frames,
         });
     }
